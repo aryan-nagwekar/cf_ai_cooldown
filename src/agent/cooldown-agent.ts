@@ -21,6 +21,7 @@ import {
   applyModelTechnicalStateUpdate,
   applyUserTechnicalStateEdit,
   archiveChatGeneration,
+  checkAndRecordRateLimit,
   countRejectedGuardDecisions,
   ensureSchema,
   getChatArchives,
@@ -92,7 +93,16 @@ export interface CooldownEnv {
   ASSETS: Fetcher;
   CooldownAgent: DurableObjectNamespace<CooldownAgent>;
   COOLDOWN_WORKFLOW: Workflow<{ initiatedBy: "user" }>;
+  /** Set to "true" to enable optional Llama 3.2 guard second opinion (off by default). */
+  ENABLE_LLM_GUARD_OPINION?: string;
+  /** Optional per-session demo rate limits (defaults protect Workers AI free tier). */
+  RATE_LIMIT_CHAT_PER_HOUR?: string;
+  RATE_LIMIT_COOLDOWN_PER_HOUR?: string;
 }
+
+const DEFAULT_CHAT_PER_HOUR = 30;
+const DEFAULT_COOLDOWN_PER_HOUR = 6;
+const ONE_HOUR_MS = 60 * 60 * 1000;
 
 const ToneResultSchema = z.object({
   tone: z.enum(["neutral", "frustrated", "hostile"]),
@@ -479,7 +489,10 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
       allowedFiles,
     });
 
-    if (!deterministic.needsLlmSecondOpinion) {
+    // Stage 5: Optional Llama 3.2 guard second opinion is OFF by default
+    // (deterministic rules are authoritative per held-out evaluation results).
+    const llmGuardEnabled = this.env.ENABLE_LLM_GUARD_OPINION === "true";
+    if (!llmGuardEnabled || !deterministic.needsLlmSecondOpinion) {
       return deterministic;
     }
 
@@ -795,6 +808,36 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
     // Belt-and-suspenders sync for any rejected tool approvals in transcript.
     this.syncDeniedApprovalsFromMessages(generation);
 
+    // Stage 5: Per-session rate limit so public demo stays within Workers AI free tier.
+    if (!options?.continuation) {
+      const chatLimit = Math.max(
+        1,
+        Number(this.env.RATE_LIMIT_CHAT_PER_HOUR ?? DEFAULT_CHAT_PER_HOUR) ||
+          DEFAULT_CHAT_PER_HOUR
+      );
+      const rl = checkAndRecordRateLimit(
+        this.sqlDb,
+        "chat",
+        chatLimit,
+        ONE_HOUR_MS
+      );
+      if (!rl.allowed) {
+        const stream = createUIMessageStream({
+          execute: ({ writer }) => {
+            const textId = `rl-${Date.now()}`;
+            writer.write({ type: "text-start", id: textId });
+            writer.write({
+              type: "text-delta",
+              id: textId,
+              delta: `Session rate limit reached (${rl.limit} messages/hour to protect the free Workers AI quota). Please retry in ${rl.retryAfterSeconds}s.`,
+            });
+            writer.write({ type: "text-end", id: textId });
+          },
+        });
+        return createUIMessageStreamResponse({ stream });
+      }
+    }
+
     // Deterministically screen explicit/untrusted constraint candidates from
     // the user message immediately — even if the model pauses on a tool approval.
     if (latestUserText && !options?.continuation) {
@@ -982,6 +1025,28 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
 
   async startCooldown(): Promise<CooldownSessionState> {
     ensureSchema(this.sqlDb);
+    const cdLimit = Math.max(
+      1,
+      Number(this.env.RATE_LIMIT_COOLDOWN_PER_HOUR ?? DEFAULT_COOLDOWN_PER_HOUR) ||
+        DEFAULT_COOLDOWN_PER_HOUR
+    );
+    const rl = checkAndRecordRateLimit(
+      this.sqlDb,
+      "cooldown",
+      cdLimit,
+      ONE_HOUR_MS
+    );
+    if (!rl.allowed) {
+      const blocked: CooldownSessionState = {
+        ...(this.state?.cooldown ?? createIdleCooldownState()),
+        status: "failed",
+        error: `Cooldown rate limit reached (${rl.limit}/hour). Retry in ${rl.retryAfterSeconds}s.`,
+        updatedAt: new Date().toISOString(),
+      };
+      this.setState({ ...this.state, cooldown: blocked });
+      return blocked;
+    }
+
     const workflowId = await this.runWorkflow(
       "COOLDOWN_WORKFLOW",
       { initiatedBy: "user" as const }

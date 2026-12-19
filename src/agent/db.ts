@@ -127,6 +127,14 @@ export function ensureSchema(sql: SqlExecutor): void {
       created_at TEXT NOT NULL
     )
   `);
+
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS rate_limit_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL
+    )
+  `);
 }
 
 function safeJsonParse<T>(raw: unknown, fallback: T): T {
@@ -1081,5 +1089,58 @@ export function resolvePendingConstraint(
   return {
     constraint: { ...parsed, status: decision },
     technicalState: state,
+  };
+}
+
+/* ── Stage 5: Lightweight Per-Session Rate Limiter (Free-Tier Protection) ── */
+
+export function checkAndRecordRateLimit(
+  sql: SqlExecutor,
+  kind: "chat" | "cooldown",
+  maxInWindow: number,
+  windowMs: number,
+  nowMs = Date.now()
+): { allowed: boolean; count: number; limit: number; retryAfterSeconds: number } {
+  const cutoff = nowMs - windowMs;
+  const rows = sql
+    .exec(
+      `SELECT created_at_ms FROM rate_limit_events WHERE kind = ? AND created_at_ms >= ? ORDER BY created_at_ms ASC`,
+      kind,
+      cutoff
+    )
+    .toArray();
+
+  if (rows.length >= maxInWindow) {
+    const oldest = Number(rows[0]?.created_at_ms ?? nowMs);
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((oldest + windowMs - nowMs) / 1000)
+    );
+    return {
+      allowed: false,
+      count: rows.length,
+      limit: maxInWindow,
+      retryAfterSeconds,
+    };
+  }
+
+  sql.exec(
+    `INSERT INTO rate_limit_events (kind, created_at_ms) VALUES (?, ?)`,
+    kind,
+    nowMs
+  );
+
+  // Prune expired rows for this kind to keep SQLite compact.
+  sql.exec(
+    `DELETE FROM rate_limit_events WHERE kind = ? AND created_at_ms < ?`,
+    kind,
+    cutoff
+  );
+
+  return {
+    allowed: true,
+    count: rows.length + 1,
+    limit: maxInWindow,
+    retryAfterSeconds: 0,
   };
 }

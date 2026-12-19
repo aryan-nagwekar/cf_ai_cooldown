@@ -4,6 +4,11 @@
   "main": "src/server.ts",
   "compatibility_date": "2026-12-16",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ENABLE_LLM_GUARD_OPINION": "false",
+    "RATE_LIMIT_CHAT_PER_HOUR": "30",
+    "RATE_LIMIT_COOLDOWN_PER_HOUR": "6"
+  },
   "ai": {
     "binding": "AI"
   },

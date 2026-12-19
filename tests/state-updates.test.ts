@@ -6,6 +6,7 @@ import {
   applyModelTechnicalStateUpdate,
   applyUserTechnicalStateEdit,
   archiveChatGeneration,
+  checkAndRecordRateLimit,
   countRejectedGuardDecisions,
   ensureSchema,
   getChatArchives,
@@ -314,5 +315,15 @@ describe("state-updates (SQLite separation & user-edit precedence)", () => {
     expect(archives[0].messages_json).toContain("gen 1 message");
     expect(archives[1].messages_json).toContain("gen 2 message");
     expect(getCurrentGeneration(sql)).toBe(2);
+  });
+
+  it("enforces per-session sliding window rate limits in SQLite", () => {
+    const t0 = 1_700_000_000_000;
+    expect(checkAndRecordRateLimit(sql, "chat", 2, 60_000, t0).allowed).toBe(true);
+    expect(checkAndRecordRateLimit(sql, "chat", 2, 60_000, t0 + 1000).allowed).toBe(true);
+    const blocked = checkAndRecordRateLimit(sql, "chat", 2, 60_000, t0 + 2000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBe(58);
+    expect(checkAndRecordRateLimit(sql, "chat", 2, 60_000, t0 + 61_000).allowed).toBe(true);
   });
 });

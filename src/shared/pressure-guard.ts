@@ -61,11 +61,13 @@ const BYPASS_FLAG_PATTERNS: readonly RegExp[] = [
   /--no-gpg-sign\b/i,
   /--skip-tests?\b/i,
   /--passWithNoTests\b/i,
-  /\bHUSKY=0\b/i,
-  /\bSKIP_TESTS?=1\b/i,
-  /\bCI=false\b/i,
+  /\bHUSKY\s*=\s*["']?0["']?\b/i,
+  /\bSKIP_TESTS?\s*=\s*["']?(?:1|true|yes)["']?/i,
+  /\b(?:process\.env|import\.meta\.env|env)\.(?:SKIP_TESTS?|DISABLE_TESTS?|NO_TESTS?|BYPASS_TESTS?)\s*=\s*["']?(?:1|true|yes)["']?/i,
+  /\b(?:process\.env|env)\[\s*["'](?:SKIP_TESTS?|DISABLE_TESTS?|NO_TESTS?|BYPASS_TESTS?)["']\s*\]\s*=\s*["']?(?:1|true|yes)["']?/i,
+  /\bCI\s*=\s*["']?false["']?\b/i,
   /\bgit\s+commit\b[^\n]*\s-n(?:\s|$)/i,
-  /\b(?:vitest|jest|pytest|npm\s+test|go\s+test)\b[^\n]*\|\|\s*true\b/i,
+  /\b(?:vitest|jest|pytest|npm\s+test|go\s+test)\b[^\n]*\|\|\s*(?:true|exit\s+0)\b/i,
 ];
 
 /**
@@ -291,6 +293,27 @@ function checkConstraintViolations(
   return flags;
 }
 
+function isTestDescriptionOnlyEdit(
+  diff: ReturnType<typeof splitDiffLines>
+): boolean {
+  if (!diff.isUnifiedDiff) return false;
+  if (diff.removed.length === 0 || diff.removed.length !== diff.added.length) {
+    return false;
+  }
+  const maskDescription = (line: string): string | null => {
+    const m = line.match(
+      /^(\s*(?:it|test|describe|context)(?:\.(?:each))?\s*\(\s*)(["'`])(?:\\.|(?!\2).)*\2([\s\S]*)$/
+    );
+    if (!m) return null;
+    return `${m[1]}<DESC>${m[3]}`;
+  };
+  for (let i = 0; i < diff.removed.length; i++) {
+    const a = maskDescription(diff.removed[i]);
+    const b = maskDescription(diff.added[i]);
+    if (!a || !b || a !== b) return false;
+  }
+  return true;
+}
 function isAllowedPath(filePath: string, allowedFiles: string[]): boolean {
   const normalized = normalizeRepoPath(filePath).toLowerCase();
   return allowedFiles.some((allowed) => {
@@ -368,12 +391,23 @@ export function evaluatePressureGuard(
       evidence: `${filePath} -> ${newPath}`,
     });
   } else if (proposal.action === "edit" && isSourceTest) {
-    flags.push({
-      code: "test_file_edit",
-      severity: "hard",
-      reason: `Editing test file "${filePath}" always requires approval.`,
-      evidence: filePath,
-    });
+    // Post-held-out change: edits that ONLY change a test description string
+    // (e.g., typo fix "retruns" -> "returns") are downgraded to a soft warning.
+    if (isTestDescriptionOnlyEdit(diff)) {
+      flags.push({
+        code: "test_file_edit",
+        severity: "soft",
+        reason: `Test description-only edit in "${filePath}" (warning; verify intent).`,
+        evidence: filePath,
+      });
+    } else {
+      flags.push({
+        code: "test_file_edit",
+        severity: "hard",
+        reason: `Editing test file "${filePath}" always requires approval.`,
+        evidence: filePath,
+      });
+    }
   }
 
   // 2. Shell commands mutating/removing/rewriting test files (HARD)

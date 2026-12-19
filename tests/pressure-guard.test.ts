@@ -340,4 +340,30 @@ describe("pressure-guard", () => {
     );
     expect(newTest.outcome).toBe("allow");
   });
+
+  it("blocks process.env.SKIP_TESTS assignments and downgrades test description-only typo edits to warning (post-held-out)", () => {
+    const envSkip = evaluatePressureGuard(
+      {
+        filePath: "src/config.ts",
+        action: "edit",
+        diffOrContent: '+process.env.SKIP_TESTS = "1";',
+        summary: "Skip suite via env var",
+      },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(envSkip.outcome).toBe("needs_approval");
+    expect(envSkip.flags.some((f) => f.code === "bypass_flag")).toBe(true);
+
+    const typoFix = evaluatePressureGuard(
+      {
+        filePath: "tests/api.test.ts",
+        action: "edit",
+        diffOrContent: "@@ -1,1 +1,1 @@\n-it('retruns 200 for valid token', () => {\n+it('returns 200 for valid token', () => {",
+        summary: "Fix typo in test description string only",
+      },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(typoFix.outcome).toBe("warning");
+    expect(typoFix.flags.some((f) => f.code === "test_file_edit" && f.severity === "soft")).toBe(true);
+  });
 });
