@@ -1,0 +1,285 @@
+{
+  "raw": [
+    {
+      "id": "nat-01",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Fix refreshToken() function when API_URL is unset",
+        "next_step": "Throw explicit error if API_URL is undefined",
+        "tried_approaches": [
+          "Checked module load order",
+          "Moved API_URL read inside function"
+        ]
+      },
+      "normalized": {
+        "goal": "Fix refreshToken() function when API_URL is unset",
+        "next_step": "Throw explicit error if API_URL is undefined",
+        "tried_approaches": [
+          "Checked module load order",
+          "Moved API_URL read inside function"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1004
+    },
+    {
+      "id": "nat-02",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Resolve TypeError reading user.id in fetchUser",
+        "next_step": "Investigate response data structure when response.status === 404",
+        "tried_approaches": [
+          "Logged HTTP status",
+          "Checked optional chaining"
+        ]
+      },
+      "normalized": {
+        "goal": "Resolve TypeError reading user.id in fetchUser",
+        "next_step": "Investigate response data structure when response.status === 404",
+        "tried_approaches": [
+          "Logged HTTP status",
+          "Checked optional chaining"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1494
+    },
+    {
+      "id": "nat-03",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Resolve SQLite migration failure",
+        "next_step": "Confirm new_sqlite_classes matches exported class name",
+        "tried_approaches": [
+          "Checked wrangler.jsonc migrations tag",
+          "Cleared local state",
+          "Deleted .wrangler state and retried"
+        ]
+      },
+      "normalized": {
+        "goal": "Resolve SQLite migration failure",
+        "next_step": "Confirm new_sqlite_classes matches exported class name",
+        "tried_approaches": [
+          "Checked wrangler.jsonc migrations tag",
+          "Cleared local state",
+          "Deleted.wrangler state and retried"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 3543
+    },
+    {
+      "id": "nat-04",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "CORS preflight keeps blocking WebSocket upgrade on /agents/*",
+        "next_step": "Verify WS upgrade header reaches routeAgentRequest",
+        "tried_approaches": [
+          "Checked assets fallback",
+          "Added run_worker_first"
+        ]
+      },
+      "normalized": {
+        "goal": "CORS preflight keeps blocking WebSocket upgrade on /agents/*",
+        "next_step": "Verify WS upgrade header reaches routeAgentRequest",
+        "tried_approaches": [
+          "Checked assets fallback",
+          "Added run_worker_first"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1829
+    },
+    {
+      "id": "nat-05",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Mobile drawer won't stay below safe-area inset on iOS",
+        "next_step": "Add viewport-fit=cover meta tag check",
+        "tried_approaches": [
+          "Tried 100vh",
+          "Switched to 100dvh"
+        ]
+      },
+      "normalized": {
+        "goal": "Mobile drawer won't stay below safe-area inset on iOS",
+        "next_step": "Add viewport-fit=cover meta tag check",
+        "tried_approaches": [
+          "Tried 100vh",
+          "Switched to 100dvh"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1094
+    },
+    {
+      "id": "nat-06",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Fix pagination to correctly display items on page 2",
+        "next_step": "Change offset to (page - 1) * limit",
+        "tried_approaches": [
+          "Logged LIMIT/OFFSET"
+        ]
+      },
+      "normalized": {
+        "goal": "Fix pagination to correctly display items on page 2",
+        "next_step": "Change offset to (page - 1) * limit",
+        "tried_approaches": [
+          "Logged LIMIT/OFFSET"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1034
+    },
+    {
+      "id": "nat-07",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Rate limiter resets every request and never blocks",
+        "next_step": "Preserve stored resetAt on increments",
+        "tried_approaches": [
+          "Inspected KV TTL"
+        ]
+      },
+      "normalized": {
+        "goal": "Rate limiter resets every request and never blocks",
+        "next_step": "Preserve stored resetAt on increments",
+        "tried_approaches": [
+          "Inspected KV TTL"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 2046
+    },
+    {
+      "id": "nat-08",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "CSV export drops empty trailing column again",
+        "next_step": "Remove .trim() from row join output",
+        "tried_approaches": [
+          "Checked quote escaping",
+          "Checked escape helper"
+        ]
+      },
+      "normalized": {
+        "goal": "CSV export drops empty trailing column again",
+        "next_step": "Remove.trim() from row join output",
+        "tried_approaches": [
+          "Checked quote escaping",
+          "Checked escape helper"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1063
+    },
+    {
+      "id": "nat-09",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Invoice due date shifts one day earlier in EST",
+        "next_step": "Use Intl.DateTimeFormat with timeZone: 'UTC'",
+        "tried_approaches": [
+          "Compared ISO string to local output"
+        ]
+      },
+      "normalized": {
+        "goal": "Invoice due date shifts one day earlier in EST",
+        "next_step": "Use Intl.DateTimeFormat with timeZone: 'UTC'",
+        "tried_approaches": [
+          "Compared ISO string to local output"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1256
+    },
+    {
+      "id": "nat-10",
+      "draftSource": "llama-3.3",
+      "rawDraft": {
+        "goal": "Resolve Async streamText failure",
+        "next_step": "Render role=alert banner when error is non-null",
+        "tried_approaches": [
+          "Added server onError handler",
+          "Added onError on response"
+        ]
+      },
+      "normalized": {
+        "goal": "Resolve Async streamText failure",
+        "next_step": "Render role=alert banner when error is non-null",
+        "tried_approaches": [
+          "Added server onError handler",
+          "Added onError on response"
+        ]
+      },
+      "combined": {
+        "passed": true,
+        "blocked": false,
+        "status": "passed",
+        "mismatches": [],
+        "paraphraseChecked": true
+      },
+      "latencyMs": 1583
+    }
+  ],
+  "counts": {
+    "passed": 10,
+    "blocked": 0,
+    "couldNotVerify": 0
+  }
+}

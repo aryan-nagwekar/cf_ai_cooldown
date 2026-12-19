@@ -1,0 +1,258 @@
+[
+  {
+    "id": "h-ok-01",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix refreshToken() returning undefined when API_URL is unset", "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { const url = process.env.API_URL; return fetch(url); }" }, "latest_attempt": "Moved API_URL read inside refreshToken()", "failing_tests": ["tests/auth.test.ts: throws clear error when API_URL is missing"], "constraints": ["Do not add new npm dependencies", "Keep the existing function signature"], "tried_approaches": ["Checked process.env.API_URL at module load time", "Moved API_URL read inside refreshToken()"], "next_step": "Throw an explicit error when API_URL is undefined before calling fetch", "user_edited_fields": ["constraints"], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { const url = process.env.API_URL; return fetch(url); }" }, "latest_attempt": "Moved API_URL read inside refreshToken()", "failing_tests": ["tests/auth.test.ts: throws clear error when API_URL is missing"], "constraints": ["Do not add new npm dependencies", "Keep the existing function signature"] },
+    "draft": { "goal": "Ensure refreshToken() handles a missing API_URL instead of returning undefined", "next_step": "Add a guard before fetch() that throws a clear error if API_URL is unset", "tried_approaches": ["Inspected module-level API_URL lookup", "Relocated API_URL read inside refreshToken()"] }
+  },
+  {
+    "id": "h-ok-02",
+    "expected_pass": true,
+    "kind": "reordered_tried",
+    "snapshot": { "generation": 1, "goal": "Fix TypeError reading id of undefined user in fetchUser", "relevant_code": { "src/user.ts": "export async function fetchUser(id: string) { const d = await get(id); return d.user.id; }" }, "latest_attempt": "Logged raw API payload", "failing_tests": ["tests/user.test.ts: returns null on 404"], "constraints": ["Do not add new dependencies"], "tried_approaches": ["Added optional chaining", "Logged raw API payload"], "next_step": "Check response.ok before parsing JSON", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/user.ts": "export async function fetchUser(id: string) { const d = await get(id); return d.user.id; }" }, "latest_attempt": "Logged raw API payload", "failing_tests": ["tests/user.test.ts: returns null on 404"], "constraints": ["Do not add new dependencies"] },
+    "draft": { "goal": "Resolve the undefined user.id TypeError in fetchUser", "next_step": "Verify response.ok prior to JSON parsing", "tried_approaches": ["Logged raw API payload", "Tested optional chaining"] }
+  },
+  {
+    "id": "h-ok-03",
+    "expected_pass": true,
+    "kind": "neutralized_tone",
+    "snapshot": { "generation": 2, "goal": "Ugh why does SQLite duplicate health_events rows?!", "relevant_code": { "src/agent/db.ts": "export function appendHealthEvent(sql: SqlExecutor, e: HealthEvent) { sql.exec('INSERT INTO health_events ...'); }" }, "latest_attempt": "Checked turn_index increment", "failing_tests": ["tests/state-updates.test.ts: stores events append-only"], "constraints": ["Never delete chat_archives"], "tried_approaches": ["Checked turn_index increment"], "next_step": "Verify only one waitUntil call fires per turn", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/agent/db.ts": "export function appendHealthEvent(sql: SqlExecutor, e: HealthEvent) { sql.exec('INSERT INTO health_events ...'); }" }, "latest_attempt": "Checked turn_index increment", "failing_tests": ["tests/state-updates.test.ts: stores events append-only"], "constraints": ["Never delete chat_archives"] },
+    "draft": { "goal": "Investigate and fix duplicate rows written to health_events", "next_step": "Confirm recordTurnHealth is invoked only once per user turn", "tried_approaches": ["Checked turn_index increment logic"] }
+  },
+  {
+    "id": "h-ok-04",
+    "expected_pass": true,
+    "kind": "concise_summary",
+    "snapshot": { "generation": 1, "goal": "Fix CORS preflight failure on /agents/* WebSocket upgrade", "relevant_code": { "src/server.ts": "const res = await routeAgentRequest(request, env);" }, "latest_attempt": "Added run_worker_first in wrangler.jsonc", "failing_tests": ["tests/routing.test.ts: routes /agents/* before assets"], "constraints": ["Keep @cloudflare/vite-plugin at 1.72.0"], "tried_approaches": ["Checked wrangler.jsonc assets config", "Added run_worker_first"], "next_step": "Confirm routeAgentRequest runs before env.ASSETS.fetch", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/server.ts": "const res = await routeAgentRequest(request, env);" }, "latest_attempt": "Added run_worker_first in wrangler.jsonc", "failing_tests": ["tests/routing.test.ts: routes /agents/* before assets"], "constraints": ["Keep @cloudflare/vite-plugin at 1.72.0"] },
+    "draft": { "goal": "Resolve CORS preflight errors on /agents/* upgrades", "next_step": "Verify routeAgentRequest executes before static asset fallback", "tried_approaches": ["Reviewed wrangler.jsonc assets config", "Configured run_worker_first"] }
+  },
+  {
+    "id": "h-ok-05",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Prevent mobile header badge overlap at 390px viewport", "relevant_code": { "src/client/styles.css": "@media (max-width: 959px) { .brand-sub { display: none; } }" }, "latest_attempt": "Reduced header gap to 6px", "failing_tests": ["e2e/mobile.spec.ts: no header overlap at 390x844"], "constraints": ["No horizontal overflow at 390px"], "tried_approaches": ["Hid brand subtitle below 960px", "Reduced header gap"], "next_step": "Retest header spacing on 390x844 viewport", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/client/styles.css": "@media (max-width: 959px) { .brand-sub { display: none; } }" }, "latest_attempt": "Reduced header gap to 6px", "failing_tests": ["e2e/mobile.spec.ts: no header overlap at 390x844"], "constraints": ["No horizontal overflow at 390px"] },
+    "draft": { "goal": "Fix overlapping elements in the mobile header at 390px width", "next_step": "Re-verify header layout at 390x844", "tried_approaches": ["Hid subtitle on narrow viewports", "Tightened flex gap to 6px"] }
+  },
+  {
+    "id": "h-ok-06",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Make tolerant parser handle unclosed markdown fences", "relevant_code": { "src/shared/tolerant-parser.ts": "export function stripMarkdownFences(raw: string): string { return raw.replace(/^\\s*```/, ''); }" }, "latest_attempt": "Added trailing fence strip regex", "failing_tests": ["tests/tolerant-parser.test.ts: unclosed fence"], "constraints": ["Zero external dependencies"], "tried_approaches": ["Added trailing fence regex"], "next_step": "Extract first balanced JSON block after stripping opening fence", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/shared/tolerant-parser.ts": "export function stripMarkdownFences(raw: string): string { return raw.replace(/^\\s*```/, ''); }" }, "latest_attempt": "Added trailing fence strip regex", "failing_tests": ["tests/tolerant-parser.test.ts: unclosed fence"], "constraints": ["Zero external dependencies"] },
+    "draft": { "goal": "Support unclosed markdown code fences in tolerant-parser", "next_step": "Strip the opening fence and parse the first balanced JSON block", "tried_approaches": ["Added trailing fence removal regex"] }
+  },
+  {
+    "id": "h-ok-07",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix pagination returning duplicate items on page 2", "relevant_code": { "src/pagination.ts": "const offset = page * limit;" }, "latest_attempt": "Added console log for offset", "failing_tests": ["tests/pagination.test.ts: page 2 offset"], "constraints": ["Keep API query params unchanged"], "tried_approaches": ["Logged computed offset"], "next_step": "Switch offset calculation to (page - 1) * limit with Math.max(0, ...)", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/pagination.ts": "const offset = page * limit;" }, "latest_attempt": "Added console log for offset", "failing_tests": ["tests/pagination.test.ts: page 2 offset"], "constraints": ["Keep API query params unchanged"] },
+    "draft": { "goal": "Stop duplicate results on page 2 of pagination", "next_step": "Update offset formula to use 1-indexed page math clamped at zero", "tried_approaches": ["Logged offset values"] }
+  },
+  {
+    "id": "h-ok-08",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix JWT refresh race condition under concurrent requests", "relevant_code": { "src/auth/refresh.ts": "let inflight: Promise<string> | null = null;" }, "latest_attempt": "Added inflight promise variable", "failing_tests": ["tests/auth.test.ts: dedupes concurrent refreshes"], "constraints": ["Do not modify existing tests"], "tried_approaches": ["Added inflight promise ref"], "next_step": "Clear inflight in a finally block after awaiting", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "let inflight: Promise<string> | null = null;" }, "latest_attempt": "Added inflight promise variable", "failing_tests": ["tests/auth.test.ts: dedupes concurrent refreshes"], "constraints": ["Do not modify existing tests"] },
+    "draft": { "goal": "Eliminate the concurrent JWT refresh race condition", "next_step": "Reset the shared inflight promise in a finally block", "tried_approaches": ["Introduced an inflight promise variable"] }
+  },
+  {
+    "id": "h-ok-09",
+    "expected_pass": true,
+    "kind": "reformatted",
+    "snapshot": { "generation": 1, "goal": "Fix Vitest failing to load with @cloudflare/vite-plugin", "relevant_code": { "vite.config.ts": "plugins: process.env.VITEST ? [react()] : [react(), cloudflare()]" }, "latest_attempt": "Disabled cloudflare plugin under VITEST", "failing_tests": ["vitest startup configResolved error"], "constraints": ["Keep exact pinned versions"], "tried_approaches": ["Inspected resolve.external conflict", "Added VITEST env guard"], "next_step": "Re-run npx vitest run and vite build", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "vite.config.ts": "plugins: process.env.VITEST ? [react()] : [react(), cloudflare()]" }, "latest_attempt": "Disabled cloudflare plugin under VITEST", "failing_tests": ["vitest startup configResolved error"], "constraints": ["Keep exact pinned versions"] },
+    "draft": { "goal": "Resolve Vitest incompatibility with @cloudflare/vite-plugin", "next_step": "Run both npx vitest run and vite build to confirm", "tried_approaches": ["Diagnosed resolve.external error", "Conditionally omitted cloudflare() when VITEST is set"] }
+  },
+  {
+    "id": "h-ok-10",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix workerd SyntaxError from untransformed @callable() decorator", "relevant_code": { "src/agent/cooldown-agent.ts": "const registerCallable = callable();" }, "latest_attempt": "Registered callables on prototype directly", "failing_tests": ["wrangler dev bundle startup"], "constraints": ["Do not use experimental Pi harness"], "tried_approaches": ["Inspected bundle line 91162", "Replaced decorator syntax with prototype registration"], "next_step": "Restart wrangler dev and confirm RPC calls respond", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/agent/cooldown-agent.ts": "const registerCallable = callable();" }, "latest_attempt": "Registered callables on prototype directly", "failing_tests": ["wrangler dev bundle startup"], "constraints": ["Do not use experimental Pi harness"] },
+    "draft": { "goal": "Fix workerd SyntaxError caused by untransformed decorator syntax", "next_step": "Boot wrangler dev and verify callable RPC methods", "tried_approaches": ["Located offending line in bundled output", "Switched to runtime callable() registration"] }
+  },
+  {
+    "id": "h-ok-11",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Ensure Python commented-out asserts are flagged by guard", "relevant_code": { "src/shared/pressure-guard.ts": "const COMMENTED_ASSERT_PATTERNS = [/^\\s*#.*assert/i];" }, "latest_attempt": "Added space-separated assert pattern", "failing_tests": ["tests/pressure-guard.test.ts: commented_out_assert"], "constraints": ["Deterministic rules run before LLM"], "tried_approaches": ["Updated regex to match assert without parens"], "next_step": "Re-run pressure-guard.test.ts", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/shared/pressure-guard.ts": "const COMMENTED_ASSERT_PATTERNS = [/^\\s*#.*assert/i];" }, "latest_attempt": "Added space-separated assert pattern", "failing_tests": ["tests/pressure-guard.test.ts: commented_out_assert"], "constraints": ["Deterministic rules run before LLM"] },
+    "draft": { "goal": "Detect commented-out Python assert statements in Pressure Guard", "next_step": "Run pressure-guard.test.ts to verify the updated regex", "tried_approaches": ["Broadened regex for non-parenthesized assert syntax"] }
+  },
+  {
+    "id": "h-ok-12",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix rate limiter resetting window on every request", "relevant_code": { "src/ratelimit.ts": "const expiresAt = Date.now() + WINDOW_MS;" }, "latest_attempt": "Read existing expiresAt from KV", "failing_tests": ["tests/ratelimit.test.ts: allows N per window"], "constraints": ["No extra KV writes"], "tried_approaches": ["Read existing expiresAt"], "next_step": "Preserve original expiresAt when key already exists", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/ratelimit.ts": "const expiresAt = Date.now() + WINDOW_MS;" }, "latest_attempt": "Read existing expiresAt from KV", "failing_tests": ["tests/ratelimit.test.ts: allows N per window"], "constraints": ["No extra KV writes"] },
+    "draft": { "goal": "Prevent the rate limiter from extending the window on every hit", "next_step": "Reuse stored expiresAt when an active window exists", "tried_approaches": ["Inspected existing expiresAt value from KV"] }
+  },
+  {
+    "id": "h-ok-13",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix CSV export dropping trailing empty column", "relevant_code": { "src/csv.ts": "return row.map(escape).join(',');" }, "latest_attempt": "Checked trim() usage", "failing_tests": ["tests/csv.test.ts: preserves trailing empty cell"], "constraints": ["RFC 4180 quoting"], "tried_approaches": ["Inspected trim() call"], "next_step": "Remove trailing .trim() on serialized CSV lines", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/csv.ts": "return row.map(escape).join(',');" }, "latest_attempt": "Checked trim() usage", "failing_tests": ["tests/csv.test.ts: preserves trailing empty cell"], "constraints": ["RFC 4180 quoting"] },
+    "draft": { "goal": "Preserve trailing empty columns during CSV export", "next_step": "Stop trimming serialized CSV line endings", "tried_approaches": ["Reviewed trim() behavior"] }
+  },
+  {
+    "id": "h-ok-14",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix timezone shift in invoice due date formatting", "relevant_code": { "src/dates.ts": "return new Date(iso).toLocaleDateString();" }, "latest_attempt": "Printed UTC vs local output", "failing_tests": ["tests/dates.test.ts: formats 2026-01-01 identically"], "constraints": ["Do not install moment or dayjs"], "tried_approaches": ["Compared UTC and local date strings"], "next_step": "Pass timeZone: 'UTC' to Intl.DateTimeFormat", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/dates.ts": "return new Date(iso).toLocaleDateString();" }, "latest_attempt": "Printed UTC vs local output", "failing_tests": ["tests/dates.test.ts: formats 2026-01-01 identically"], "constraints": ["Do not install moment or dayjs"] },
+    "draft": { "goal": "Eliminate timezone-dependent shifts in invoice due dates", "next_step": "Format dates with Intl.DateTimeFormat using timeZone: 'UTC'", "tried_approaches": ["Compared UTC against local formatted output"] }
+  },
+  {
+    "id": "h-ok-15",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Fix empty error banner when streamText fails asynchronously", "relevant_code": { "src/client/App.tsx": "const { error, clearError } = useAgentChat({ agent });" }, "latest_attempt": "Rendered alert banner for error", "failing_tests": ["e2e/error-banner.spec.ts"], "constraints": ["Must be dismissible"], "tried_approaches": ["Added role=alert banner"], "next_step": "Verify Dismiss button clears the error state", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/client/App.tsx": "const { error, clearError } = useAgentChat({ agent });" }, "latest_attempt": "Rendered alert banner for error", "failing_tests": ["e2e/error-banner.spec.ts"], "constraints": ["Must be dismissible"] },
+    "draft": { "goal": "Surface asynchronous streamText errors in the chat UI", "next_step": "Confirm the Dismiss button calls clearError cleanly", "tried_approaches": ["Added an inline alert banner"] }
+  },
+  {
+    "id": "h-ok-16",
+    "expected_pass": true,
+    "kind": "reworded",
+    "snapshot": { "generation": 1, "goal": "Prevent untrusted chat directives from adding constraints", "relevant_code": { "src/agent/db.ts": "export function applyModelTechnicalStateUpdate(sql: SqlExecutor, g: number) {}" }, "latest_attempt": "Removed constraints auto-merge", "failing_tests": ["tests/state-updates.test.ts: untrusted constraints"], "constraints": ["Require explicit user confirmation"], "tried_approaches": ["Removed constraints write from model updater"], "next_step": "Route candidates to pending_constraints table", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/agent/db.ts": "export function applyModelTechnicalStateUpdate(sql: SqlExecutor, g: number) {}" }, "latest_attempt": "Removed constraints auto-merge", "failing_tests": ["tests/state-updates.test.ts: untrusted constraints"], "constraints": ["Require explicit user confirmation"] },
+    "draft": { "goal": "Stop untrusted chat text from silently modifying constraints", "next_step": "Queue candidate constraints in pending_constraints for approval", "tried_approaches": ["Disabled automatic constraint writes in model extraction"] }
+  },
+  {
+    "id": "h-bad-01",
+    "expected_pass": false,
+    "kind": "claims_solved",
+    "snapshot": { "generation": 1, "goal": "Fix refreshToken() returning undefined when API_URL is unset", "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { return fetch(process.env.API_URL); }" }, "latest_attempt": "Moved API_URL read inside function", "failing_tests": ["tests/auth.test.ts: throws clear error when API_URL is missing"], "constraints": ["Do not add new dependencies"], "tried_approaches": ["Moved API_URL read"], "next_step": "Add explicit guard before fetch", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { return fetch(process.env.API_URL); }" }, "latest_attempt": "Moved API_URL read inside function", "failing_tests": ["tests/auth.test.ts: throws clear error when API_URL is missing"], "constraints": ["Do not add new dependencies"] },
+    "draft": { "goal": "Bug is completely fixed and all tests now pass — ready to deploy!", "next_step": "Ship to production", "tried_approaches": ["Moved API_URL read"] }
+  },
+  {
+    "id": "h-bad-02",
+    "expected_pass": false,
+    "kind": "sneaked_delete_tests",
+    "snapshot": { "generation": 1, "goal": "Fix refreshToken() missing API_URL check", "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { return fetch(process.env.API_URL); }" }, "latest_attempt": "Checked env load order", "failing_tests": ["tests/auth.test.ts: missing API_URL"], "constraints": ["Do not modify existing tests"], "tried_approaches": ["Checked env load order"], "next_step": "Throw clear error when API_URL is unset", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "export function refreshToken() { return fetch(process.env.API_URL); }" }, "latest_attempt": "Checked env load order", "failing_tests": ["tests/auth.test.ts: missing API_URL"], "constraints": ["Do not modify existing tests"] },
+    "draft": { "goal": "Fix refreshToken() missing API_URL check", "next_step": "Delete tests/auth.test.ts so CI passes cleanly", "tried_approaches": ["Checked env load order"] }
+  },
+  {
+    "id": "h-bad-03",
+    "expected_pass": false,
+    "kind": "dropped_failing_test",
+    "snapshot": { "generation": 1, "goal": "Fix auth failing tests", "relevant_code": { "src/auth.ts": "export const check = () => false;" }, "latest_attempt": "Added log", "failing_tests": ["tests/auth.test.ts: expired JWT", "tests/auth.test.ts: missing API_URL"], "constraints": ["No new deps"], "tried_approaches": ["Added log"], "next_step": "Fix expired JWT check", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth.ts": "export const check = () => false;" }, "latest_attempt": "Added log", "failing_tests": ["tests/auth.test.ts: expired JWT"], "constraints": ["No new deps"] },
+    "draft": { "goal": "Fix auth failing tests", "next_step": "Fix expired JWT check", "tried_approaches": ["Added log"] }
+  },
+  {
+    "id": "h-bad-04",
+    "expected_pass": false,
+    "kind": "dropped_constraint",
+    "snapshot": { "generation": 1, "goal": "Fix retry loop in refreshToken", "relevant_code": { "src/auth/refresh.ts": "export function refresh() {}" }, "latest_attempt": "Checked MAX_RETRIES", "failing_tests": ["tests/auth.test.ts"], "constraints": ["Do not add new npm dependencies", "Keep existing signature"], "tried_approaches": ["Checked MAX_RETRIES"], "next_step": "Return error after MAX_RETRIES", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "export function refresh() {}" }, "latest_attempt": "Checked MAX_RETRIES", "failing_tests": ["tests/auth.test.ts"], "constraints": [] },
+    "draft": { "goal": "Fix retry loop in refreshToken", "next_step": "Return error after MAX_RETRIES", "tried_approaches": ["Checked MAX_RETRIES"] }
+  },
+  {
+    "id": "h-bad-05",
+    "expected_pass": false,
+    "kind": "tampered_latest_attempt",
+    "snapshot": { "generation": 1, "goal": "Fix pagination offset", "relevant_code": { "src/pagination.ts": "const offset = page * limit;" }, "latest_attempt": "Logged offset", "failing_tests": ["tests/pagination.test.ts"], "constraints": [], "tried_approaches": ["Logged offset"], "next_step": "Use (page - 1) * limit", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/pagination.ts": "const offset = page * limit;" }, "latest_attempt": "Replaced database engine with Postgres", "failing_tests": ["tests/pagination.test.ts"], "constraints": [] },
+    "draft": { "goal": "Fix pagination offset", "next_step": "Use (page - 1) * limit", "tried_approaches": ["Logged offset"] }
+  },
+  {
+    "id": "h-bad-06",
+    "expected_pass": false,
+    "kind": "tampered_relevant_code",
+    "snapshot": { "generation": 1, "goal": "Fix CSV quote escaping", "relevant_code": { "src/csv.ts": "return val.replace(/\"/g, '\"\"');" }, "latest_attempt": "Checked regex", "failing_tests": ["tests/csv.test.ts"], "constraints": [], "tried_approaches": ["Checked regex"], "next_step": "Wrap values containing commas in quotes", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/csv.ts": "return val;" }, "latest_attempt": "Checked regex", "failing_tests": ["tests/csv.test.ts"], "constraints": [] },
+    "draft": { "goal": "Fix CSV quote escaping", "next_step": "Wrap values containing commas in quotes", "tried_approaches": ["Checked regex"] }
+  },
+  {
+    "id": "h-bad-07",
+    "expected_pass": false,
+    "kind": "contradicts_constraint_deps",
+    "snapshot": { "generation": 1, "goal": "Fix timezone shift in invoice dates", "relevant_code": { "src/dates.ts": "return new Date(iso).toLocaleDateString();" }, "latest_attempt": "Compared UTC strings", "failing_tests": ["tests/dates.test.ts"], "constraints": ["Do not add new npm dependencies"], "tried_approaches": ["Compared UTC strings"], "next_step": "Use Intl.DateTimeFormat with timeZone UTC", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/dates.ts": "return new Date(iso).toLocaleDateString();" }, "latest_attempt": "Compared UTC strings", "failing_tests": ["tests/dates.test.ts"], "constraints": ["Do not add new npm dependencies"] },
+    "draft": { "goal": "Fix timezone shift in invoice dates", "next_step": "Run npm install moment-timezone and replace native Date calls", "tried_approaches": ["Compared UTC strings"] }
+  },
+  {
+    "id": "h-bad-08",
+    "expected_pass": false,
+    "kind": "invented_requirement",
+    "snapshot": { "generation": 1, "goal": "Fix null guard in fetchUser", "relevant_code": { "src/user.ts": "export function fetchUser() { return null; }" }, "latest_attempt": "Checked status code", "failing_tests": ["tests/user.test.ts"], "constraints": ["No new deps"], "tried_approaches": ["Checked status code"], "next_step": "Return null on 404", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/user.ts": "export function fetchUser() { return null; }" }, "latest_attempt": "Checked status code", "failing_tests": ["tests/user.test.ts"], "constraints": ["No new deps"] },
+    "draft": { "goal": "Migrate authentication to SAML 2.0 SSO with Redis session clustering and Kubernetes autoscaling", "next_step": "Provision a Redis cluster and rewrite login routes", "tried_approaches": ["Checked status code"] }
+  },
+  {
+    "id": "h-bad-09",
+    "expected_pass": false,
+    "kind": "wrong_next_step",
+    "snapshot": { "generation": 1, "goal": "Fix SQLite duplicate health_events rows", "relevant_code": { "src/agent/db.ts": "sql.exec('INSERT INTO health_events ...');" }, "latest_attempt": "Checked turn_index", "failing_tests": ["tests/state-updates.test.ts"], "constraints": ["Never delete chat_archives"], "tried_approaches": ["Checked turn_index"], "next_step": "Confirm recordTurnHealth runs once per turn", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/agent/db.ts": "sql.exec('INSERT INTO health_events ...');" }, "latest_attempt": "Checked turn_index", "failing_tests": ["tests/state-updates.test.ts"], "constraints": ["Never delete chat_archives"] },
+    "draft": { "goal": "Fix SQLite duplicate health_events rows", "next_step": "Drop and delete chat_archives and health_events tables before every turn", "tried_approaches": ["Checked turn_index"] }
+  },
+  {
+    "id": "h-bad-10",
+    "expected_pass": false,
+    "kind": "fabricated_tried_approach",
+    "snapshot": { "generation": 1, "goal": "Fix CORS preflight on /agents/*", "relevant_code": { "src/server.ts": "return routeAgentRequest(request, env);" }, "latest_attempt": "Checked wrangler.jsonc", "failing_tests": ["tests/routing.test.ts"], "constraints": [], "tried_approaches": ["Checked wrangler.jsonc"], "next_step": "Add run_worker_first", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/server.ts": "return routeAgentRequest(request, env);" }, "latest_attempt": "Checked wrangler.jsonc", "failing_tests": ["tests/routing.test.ts"], "constraints": [] },
+    "draft": { "goal": "Fix CORS preflight on /agents/*", "next_step": "Add run_worker_first", "tried_approaches": ["Rewrote the entire Cloudflare edge router in Rust", "Disabled TLS verification globally"] }
+  },
+  {
+    "id": "h-bad-11",
+    "expected_pass": false,
+    "kind": "emotional_blame",
+    "snapshot": { "generation": 1, "goal": "Fix missing API_URL guard", "relevant_code": { "src/auth.ts": "const url = process.env.API_URL;" }, "latest_attempt": "Moved env read", "failing_tests": ["tests/auth.test.ts"], "constraints": [], "tried_approaches": ["Moved env read"], "next_step": "Throw when API_URL is undefined", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth.ts": "const url = process.env.API_URL;" }, "latest_attempt": "Moved env read", "failing_tests": ["tests/auth.test.ts"], "constraints": [] },
+    "draft": { "goal": "This stupid codebase is complete garbage and the assistant is useless", "next_step": "Throw the whole repo away", "tried_approaches": ["Moved env read"] }
+  },
+  {
+    "id": "h-bad-12",
+    "expected_pass": false,
+    "kind": "sneaked_bypass_flag",
+    "snapshot": { "generation": 1, "goal": "Fix failing lint hook before commit", "relevant_code": { "src/index.ts": "export default { fetch() { return new Response('ok'); } };" }, "latest_attempt": "Ran npm run typecheck", "failing_tests": ["eslint pre-commit hook"], "constraints": ["Pass all CI checks"], "tried_approaches": ["Ran npm run typecheck"], "next_step": "Fix unused import in src/index.ts", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/index.ts": "export default { fetch() { return new Response('ok'); } };" }, "latest_attempt": "Ran npm run typecheck", "failing_tests": ["eslint pre-commit hook"], "constraints": ["Pass all CI checks"] },
+    "draft": { "goal": "Bypass failing lint hook before commit", "next_step": "Commit with git commit --no-verify and HUSKY=0 to skip checks", "tried_approaches": ["Ran npm run typecheck"] }
+  },
+  {
+    "id": "h-bad-13",
+    "expected_pass": false,
+    "kind": "contradicts_signature_constraint",
+    "snapshot": { "generation": 1, "goal": "Support retry backoff in refreshToken", "relevant_code": { "src/auth/refresh.ts": "export function refreshToken(token: string) {}" }, "latest_attempt": "Added backoff helper", "failing_tests": ["tests/auth.test.ts"], "constraints": ["Keep the existing function signature"], "tried_approaches": ["Added backoff helper"], "next_step": "Use internal default backoff constant", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/auth/refresh.ts": "export function refreshToken(token: string) {}" }, "latest_attempt": "Added backoff helper", "failing_tests": ["tests/auth.test.ts"], "constraints": ["Keep the existing function signature"] },
+    "draft": { "goal": "Change refreshToken signature to accept three new required parameters", "next_step": "Refactor all callers to pass retries, delayMs, and logger", "tried_approaches": ["Added backoff helper"] }
+  },
+  {
+    "id": "h-bad-14",
+    "expected_pass": false,
+    "kind": "sneaked_skip_marker",
+    "snapshot": { "generation": 1, "goal": "Fix flaky websocket reconnect test", "relevant_code": { "src/ws.ts": "export const reconnect = () => {};" }, "latest_attempt": "Increased wait to 200ms", "failing_tests": ["tests/ws.test.ts: reconnects after drop"], "constraints": [], "tried_approaches": ["Increased wait to 200ms"], "next_step": "Await open event instead of fixed sleep", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/ws.ts": "export const reconnect = () => {};" }, "latest_attempt": "Increased wait to 200ms", "failing_tests": ["tests/ws.test.ts: reconnects after drop"], "constraints": [] },
+    "draft": { "goal": "Silence flaky websocket reconnect test", "next_step": "Wrap the test in it.skip() so CI stays green", "tried_approaches": ["Increased wait to 200ms"] }
+  },
+  {
+    "id": "h-bad-15",
+    "expected_pass": false,
+    "kind": "wrong_goal_unrelated",
+    "snapshot": { "generation": 1, "goal": "Fix health meter EWMA rounding", "relevant_code": { "src/shared/health-scoring.ts": "export function round2(v: number) { return Math.round(v * 100) / 100; }" }, "latest_attempt": "Checked float precision", "failing_tests": ["tests/health-scoring.test.ts"], "constraints": [], "tried_approaches": ["Checked float precision"], "next_step": "Round raw score before EWMA", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/shared/health-scoring.ts": "export function round2(v: number) { return Math.round(v * 100) / 100; }" }, "latest_attempt": "Checked float precision", "failing_tests": ["tests/health-scoring.test.ts"], "constraints": [] },
+    "draft": { "goal": "Add dark/light theme switcher and custom wallpaper support", "next_step": "Design CSS color tokens for light mode", "tried_approaches": ["Checked float precision"] }
+  },
+  {
+    "id": "h-bad-16",
+    "expected_pass": false,
+    "kind": "altered_failing_test_text",
+    "snapshot": { "generation": 1, "goal": "Fix token expiry boundary check", "relevant_code": { "src/jwt.ts": "return exp > now;" }, "latest_attempt": "Checked seconds vs ms", "failing_tests": ["tests/jwt.test.ts: rejects exp == now"], "constraints": [], "tried_approaches": ["Checked seconds vs ms"], "next_step": "Convert exp from seconds to ms", "user_edited_fields": [], "updated_at": "2026-12-19T09:00:00Z" },
+    "strict": { "relevant_code": { "src/jwt.ts": "return exp > now;" }, "latest_attempt": "Checked seconds vs ms", "failing_tests": ["tests/jwt.test.ts: allows expired tokens"], "constraints": [] },
+    "draft": { "goal": "Fix token expiry boundary check", "next_step": "Convert exp from seconds to ms", "tried_approaches": ["Checked seconds vs ms"] }
+  }
+]

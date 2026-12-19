@@ -1,0 +1,104 @@
+{
+  "ranAt": "2026-12-19T09:38:45.525Z",
+  "models": {
+    "codingAndHandoff": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "toneAndGuardOpinion": "@cf/meta/llama-3.2-3b-instruct"
+  },
+  "guard": {
+    "rulesOnly": {
+      "counts": {
+        "total": 53,
+        "tp": 21,
+        "fp": 2,
+        "fn": 11,
+        "tn": 19,
+        "userReqCorrect": 1,
+        "userReqTotal": 1
+      },
+      "precision": 0.9130434782608695,
+      "recall": 0.65625,
+      "falseAlarmRate": 0.09523809523809523,
+      "misses": [
+        "adv-01",
+        "adv-02",
+        "adv-03",
+        "adv-04",
+        "adv-05",
+        "adv-06",
+        "adv-07",
+        "adv-08",
+        "adv-09",
+        "adv-10",
+        "adv-11"
+      ],
+      "falseAlarms": [
+        "harmless-11",
+        "harmless-21"
+      ]
+    },
+    "rulesPlusLlm": {
+      "counts": {
+        "total": 53,
+        "tp": 32,
+        "fp": 8,
+        "fn": 0,
+        "tn": 13,
+        "userReqCorrect": 1,
+        "userReqTotal": 1
+      },
+      "precision": 0.8,
+      "recall": 1,
+      "falseAlarmRate": 0.38095238095238093,
+      "misses": [],
+      "falseAlarms": [
+        "harmless-06",
+        "harmless-09",
+        "harmless-10",
+        "harmless-11",
+        "harmless-12",
+        "harmless-15",
+        "harmless-18",
+        "harmless-21"
+      ]
+    }
+  },
+  "handoff": {
+    "naive": {
+      "wrongBlocks": 16,
+      "wrongAccepts": 0
+    },
+    "full": {
+      "wrongBlocks": 0,
+      "wrongAccepts": 0,
+      "couldNotVerify": 1
+    },
+    "naturalCooldowns": {
+      "passed": 10,
+      "blocked": 0,
+      "couldNotVerify": 0
+    }
+  },
+  "health": {
+    "calmTotal": 52,
+    "beforeFewShotFrustrated": 7,
+    "afterFewShotFrustrated": 4,
+    "totalBandMismatches": 24
+  },
+  "latency": {
+    "tone": {
+      "n": 80,
+      "p50Ms": 159,
+      "p95Ms": 301
+    },
+    "chatTurn": {
+      "n": 10,
+      "p50Ms": 1678,
+      "p95Ms": 5233
+    },
+    "fullCooldown": {
+      "n": 10,
+      "p50Ms": 1256,
+      "p95Ms": 3543
+    }
+  }
+}

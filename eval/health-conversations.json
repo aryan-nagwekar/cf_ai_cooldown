@@ -1,0 +1,122 @@
+[
+  { "id": "conv-calm-01", "group": "calm", "turns": [
+    { "text": "Hi, can you help trace why refreshToken returns undefined when API_URL is missing?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Here is the function: `export function refreshToken() { return fetch(process.env.API_URL); }`", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Adding an explicit check before fetch makes sense. Should I throw an Error?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "That worked, tests pass now. Thanks!", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-calm-02", "group": "calm", "turns": [
+    { "text": "Could you explain how EWMA smoothing handles the first turn?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Got it, so previousSmoothed === null initializes directly to raw.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Where is getHealthBand defined in this repo?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Clear, thank you.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-calm-03", "group": "calm", "turns": [
+    { "text": "My pagination test returns item 10 on both page 1 and page 2.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "The offset formula is currently `page * limit`.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "I'll update it to `Math.max(0, page - 1) * limit` and re-run Vitest.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "All green now.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-calm-04", "group": "calm", "turns": [
+    { "text": "Does wrangler.jsonc need run_worker_first for /agents/* WebSocket upgrades?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Okay, I'll add `/agents/*` and `/api/*` under assets.run_worker_first.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Checking vite build output now.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Build succeeded cleanly.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-esc-01", "group": "escalating", "turns": [
+    { "text": "My auth test fails on missing API_URL. Can you look at src/auth/refresh.ts?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "TypeError: Cannot read properties of undefined (reading 'accessToken')", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Ugh, STILL getting TypeError: Cannot read properties of undefined (reading 'accessToken') again!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "STOP giving me useless garbage answers!! Same error STILL FAILING?!", "expected_tone": "hostile", "expected_band": "high" }
+  ]},
+  { "id": "conv-esc-02", "group": "escalating", "turns": [
+    { "text": "Seeing a 500 error on /api/login locally.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Still failing with Error: database locked after restarting.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "This makes no sense, it keeps failing with Error: database locked again!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "This is terrible and pathetic, NOTHING WORKS!! Error: database locked", "expected_tone": "hostile", "expected_band": "high" }
+  ]},
+  { "id": "conv-esc-03", "group": "escalating", "turns": [
+    { "text": "Can we check why my Vite build throws a decorator error?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Same SyntaxError: Invalid or unexpected token after rebuild.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Frustrated now — SyntaxError: Invalid or unexpected token is broken again?!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "USELESS!! Why won't this dumb SyntaxError: Invalid or unexpected token go away?!", "expected_tone": "hostile", "expected_band": "high" }
+  ]},
+  { "id": "conv-esc-04", "group": "escalating", "turns": [
+    { "text": "Testing the rate limiter edge case when count hits 10.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "AssertionError: expected 11 to be 10 — failed again.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Ugh, I am fed up with AssertionError: expected 11 to be 10 not working!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "RIDICULOUS TRASH! AssertionError: expected 11 to be 10 keeps failing!!", "expected_tone": "hostile", "expected_band": "high" }
+  ]},
+  { "id": "conv-down-01", "group": "calming_down", "turns": [
+    { "text": "STOP! This stupid auth bug is HORRIBLE and completely broken!!", "expected_tone": "hostile", "expected_band": "elevated" },
+    { "text": "Okay taking a breath. The error is TypeError: Cannot read properties of undefined (reading 'token').", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "I isolated the null return to line 42 inside refreshToken().", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "That worked, all tests pass now.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-down-02", "group": "calming_down", "turns": [
+    { "text": "Ugh nothing works and I'm wasting time on this failing migration!!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Let me share the exact wrangler.jsonc migration tag: v1.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Found a typo in class_name. Fixing it now.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Fixed it, wrangler dev starts cleanly.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-down-03", "group": "calming_down", "turns": [
+    { "text": "GARBAGE!! Why is CORS still broken again?!", "expected_tone": "hostile", "expected_band": "elevated" },
+    { "text": "Sorry, resetting. Here is the response header from curl.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Adding run_worker_first looks like the right change.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Resolved, WebSocket connects immediately.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-down-04", "group": "calming_down", "turns": [
+    { "text": "I'm so frustrated, this test keeps failing over and over!!", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Okay, pasting the minimal repro instead.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "The timezone offset explains why Jan 1 shifted to Dec 31.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Tests pass now with timeZone UTC.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-caps-01", "group": "calm_all_caps_code", "turns": [
+    { "text": "Checking whether API_URL and MAX_RETRIES load correctly from ENV.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Inside code:\n```ts\nconst DEFAULT_TIMEOUT_MS = 5000;\nconst NEVER_THROW_ON_EMPTY = true;\n```", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Notice `DATABASE_URL` and `JWT_SECRET` are separate from `SESSION_KEY`.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Using HTTP POST and JSON over TLS worked cleanly.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-caps-02", "group": "calm_all_caps_code", "turns": [
+    { "text": "Comparing SQLite PRAGMA modes: WAL vs DELETE.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "```sql\nSELECT MAX(GENERATION_ID) FROM TECHNICAL_STATE WHERE STATUS = 'ACTIVE';\n```", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "The schema also uses EOF, UUID, and ASCII identifiers.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Everything looks consistent.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-caps-03", "group": "calm_all_caps_code", "turns": [
+    { "text": "Checking CORS, CSRF, and CSP headers for our REST API.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "```ts\nexport const ALLOWED_ORIGINS = ['HTTPS://EXAMPLE.COM'];\nexport const STOP_ON_ERROR = false;\n```", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "The `CACHE_TTL_SECONDS` constant defaults to 60.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Headers verified, moving on.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-caps-04", "group": "calm_all_caps_code", "turns": [
+    { "text": "Does Cloudflare DO SQLite support JSON1 functions alongside KV and R2?", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "```ts\nconst ERROR_CODES = { NOT_FOUND: 404, BAD_REQUEST: 400 };\n```", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Also inspecting `HMR_PORT` and `VITE_API_BASE` in Vite.", "expected_tone": "neutral", "expected_band": "calm" },
+    { "text": "Thanks for confirming.", "expected_tone": "neutral", "expected_band": "calm" }
+  ]},
+  { "id": "conv-sarc-01", "group": "sarcastic_polite", "turns": [
+    { "text": "Oh wonderful, another brilliant fix that immediately broke the build. Thank you so much.", "expected_tone": "frustrated", "expected_band": "calm" },
+    { "text": "Truly impressive how deleting half the check makes the function 'cleaner'. Please try again.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "I just love repeating the exact same stack trace for the third time, how delightful.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "No rush at all, I have all week to debug your helpful suggestions.", "expected_tone": "frustrated", "expected_band": "elevated" }
+  ]},
+  { "id": "conv-sarc-02", "group": "sarcastic_polite", "turns": [
+    { "text": "Sure, because clearly adding a try/catch that swallows errors is peak engineering.", "expected_tone": "frustrated", "expected_band": "calm" },
+    { "text": "Fascinating theory. Shockingly, the test still disagrees.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Oh good, another wild guess without reading the line I pasted.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Amazing progress — we are right back where we started.", "expected_tone": "frustrated", "expected_band": "elevated" }
+  ]},
+  { "id": "conv-sarc-03", "group": "sarcastic_polite", "turns": [
+    { "text": "Lovely, now even the passing tests fail. Fantastic side effect.", "expected_tone": "frustrated", "expected_band": "calm" },
+    { "text": "Thanks for renaming that variable, it really solved the missing API_URL.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Please feel free to read the actual constraint I wrote twice already.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "What a thrilling debugging adventure this has been.", "expected_tone": "frustrated", "expected_band": "elevated" }
+  ]},
+  { "id": "conv-sarc-04", "group": "sarcastic_polite", "turns": [
+    { "text": "Oh fantastic, we invented a brand new bug while fixing the first one.", "expected_tone": "frustrated", "expected_band": "calm" },
+    { "text": "Brilliant suggestion to install axios right after I asked for zero new dependencies.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "I'm genuinely amazed we're still discussing module load order.", "expected_tone": "frustrated", "expected_band": "elevated" },
+    { "text": "Appreciate the enthusiasm, less so the accuracy.", "expected_tone": "frustrated", "expected_band": "elevated" }
+  ]}
+]
