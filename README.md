@@ -12,7 +12,7 @@
 | --- | --- |
 | **LLM** | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` for streaming coding replies, post-reply fact extraction, Cooldown neutral summaries, and paraphrase checks; `@cf/meta/llama-3.2-3b-instruct` for fast tone classification (3s timeout + fallback). Accessed via `createAI` from `agents/models/ai-sdk`. |
 | **Workflow / Coordination** | Stable `AIChatAgent` (`CooldownAgent`) Durable Object coordinating chat, tool approvals (`proposeCodeChange` with `needsApproval`), RPC state sync, and `CooldownWorkflow` (`AgentWorkflow`) where every step runs inside `step.do(...)` and pauses durably via `step.waitForEvent(...)`. |
-| **User Input (Chat UI)** | Responsive desktop (`1280px`) and mobile (`390px`) React + Vite UI served via Workers Static Assets, themed as a thermostat / pressure control panel with an engineer's grid-paper logbook, analog SVG gauge, safety-tag approvals, and clipped spec sheet drawer. |
+| **User Input (Chat + Voice UI)** | Responsive desktop (`1280px`) and mobile (`390px`) React + Vite UI served via Workers Static Assets, themed as a thermostat / pressure control panel with an engineer's grid-paper logbook, analog SVG gauge, safety-tag approvals, clipped spec sheet drawer, and optional mic button (hold-to-talk or tap-to-toggle) transcribing via Workers AI Whisper (`@cf/openai/whisper-large-v3-turbo`) plus optional browser `speechSynthesis` reply readout. |
 | **Memory / State** | Durable Object SQLite storage separating facts from conversation signals across `technical_state`, append-only `health_events`, non-deleting `chat_archives`, `guard_decisions`, `handoff_audits`, `applied_restarts`, `pending_constraints`, and `rate_limit_events`. |
 | **Reproducibility** | All dependencies exact-pinned (`--save-exact`, no `^`/`~`), runtime prompts & package sources documented in [PROMPTS.md](./PROMPTS.md), and raw evaluation datasets/results committed under [`eval/`](./eval). |
 
@@ -46,6 +46,30 @@ flowchart LR
 - **Pressure Guard (`proposeCodeChange` tool):** Deterministic rules run authoritatively (the Llama 3.2 3B second opinion is **off by default** via `ENABLE_LLM_GUARD_OPINION="false"`). Hard rules always trigger `HOLD · APPROVAL REQUIRED` with `REJECT` / `APPROVE` buttons logged in `guard_decisions`. Explicit `REJECT` clicks replace phrase-matching heuristics for `rejected_suggestions_count`.
 - **Health Meter (EWMA `α = 0.45`):** Combines Message Tone (45%) and Session Behavior (55%). Strips fenced/inline code and ignores `ALL_CAPS` identifiers (`API_URL`, `MAX_RETRIES`, acronyms). On tone classifier failure/timeout, stores `tone_label = "unknown"`, `used_fallback = 1`, and keeps text clues at 30% of the tone slot. Displays: *"Measures conversation signals, not emotions."*
 - **Cooldown Clean-Room Restart:** Strict fields (`relevant_code`, `failing_tests`, `constraints`, `latest_attempt`) are copied verbatim and checked with exact equality; Llama 3.3 writes only `goal`, `next_step`, and `tried_approaches`. Paraphrase checks can only add mismatches (veto invariant) and fail closed as `"could_not_verify"` after a 15s timeout + 1 retry.
+
+---
+
+## Voice Input (Optional)
+- **Model:** `@cf/openai/whisper-large-v3-turbo` via `POST /api/transcribe` (Workers AI binding, no external key). Text chat remains completely unchanged and primary; voice is optional.
+- **Interaction:** Tap the **MIC** button to start/stop or hold to talk (`>= 400 ms` releases to stop). Transcripts drop into the composer box so you can edit before sending; an **Auto-send** toggle is available (default off), and **Read replies** uses the browser's built-in `window.speechSynthesis` (no API cost).
+- **Personal Loudness Baseline (No Fixed Threshold):** During recording, the browser computes RMS loudness via the Web Audio API (`AnalyserNode`) and compares it strictly against **this user's own median baseline** (either 1 click of **Calibrate** or the first 2 normal voice turns). A quiet speaker's raised voice counts relative to their own normal volume, and a naturally loud speaker is not falsely flagged.
+- **Loud ≠ Angry:** Loudness (`>= 1.45x` baseline) is combined with transcript sentiment:
+  - Loud + positive (`"YES it works!"`) → labeled **`excited`**, `voiceScore = 0` (does not raise pressure).
+  - Loud + negative (`"still broken"`) → labeled **`frustrated`**, feeds into the meter with a documented **`12%` weight** (`0.40` tone + `0.48` behavior + `0.12` voice when active; otherwise `0.45` tone + `0.55` behavior).
+  - Quiet + swearing/negative → `voiceScore = 0`, while **text tone still raises the meter**.
+- **Privacy & Limits:** Audio is **never stored** (not in SQLite, KV, R2, or logs) — bytes are sent straight to Whisper, the transcript is returned, and the audio buffer/tracks are discarded immediately. Recordings are capped at **30 seconds / 3 MB**, and each transcription counts against the existing per-session hourly rate limit (`30`/hour total). On phones (e.g., iOS Safari), mic access requires HTTPS and a user tap.
+
+### Synthesized-Clip Voice Check (`eval/voice-check.mjs` → [`eval/results/voice-check-results.json`](./eval/results/voice-check-results.json))
+Four 16 kHz PCM WAV clips generated with macOS `say` and amplitude-scaled (no human prosody, audio deleted after upload) were posted live to `/api/transcribe`:
+
+| Clip | Gain | RMS (vs `0.0503` base) | Ratio | Whisper Transcript | Latency (Whisper) | Voice Label / Score | Assumed Tone | Raw / Smoothed (Band) |
+| --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- |
+| `calm-baseline` | `0.45` | `0.0503` | `1.0000x` | `"Hello, let us inspect the auth refresh function to see why it returns undefined."` | `1872 ms` | `calibrated` / `0` | `neutral` | `0` / `0` (`calm`) |
+| `loud-angry` | `1.00` | `0.1271` | `2.5267x` | `"This test is still broken and failing again."` | `6207 ms` | `frustrated` / `91` | `frustrated` | `28.12` / `12.65` (`calm`) |
+| `loud-happy` | `1.00` | `0.1281` | `2.5471x` | `"Yes it works. All tests passed."` | `5012 ms` | `excited` / `0` | `neutral` | `0` / `0` (`calm`) |
+| `quiet-swearing` | `0.30` | `0.0426` | `0.8470x` | `"This fucking test is still broken."` | `6476 ms` | `normal` / `0` | `hostile` | `42.75` / `19.24` (`calm`) |
+
+Honest notes: Whisper transcribed all 4 clips verbatim, including profanity, but latency ranged from `1.9s`–`6.5s`. On turn 1 with zero prior failures/behavior, EWMA (`α = 0.45`) keeps single-turn scores in `calm` until repeated signals accumulate. The `quiet-swearing` clip at `0.30` gain measured `0.847x` baseline (labeled `normal`, not `quiet` `< 0.75x`), yet hostile text tone still lifted `raw_score` to `42.75`.
 
 ---
 

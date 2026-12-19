@@ -1,3 +1,4 @@
+import type { VoiceSignalLabel } from "./voice-signal";
 import {
   HEALTH_DISCLAIMER,
   createEmptyBehaviorSignals,
@@ -10,6 +11,14 @@ import {
 export const HEALTH_EWMA_ALPHA = 0.45;
 export const TONE_WEIGHT = 0.45;
 export const BEHAVIOR_WEIGHT = 0.55;
+/**
+ * When a voice turn carries a positive voice-frustration score (louder than
+ * the user's baseline + negative wording), voice contributes a small 12%
+ * share while text tone (40%) and session behavior (48%) remain dominant.
+ */
+export const VOICE_SIGNAL_WEIGHT = 0.12;
+export const VOICE_MODE_TONE_WEIGHT = 0.4;
+export const VOICE_MODE_BEHAVIOR_WEIGHT = 0.48;
 export const TONE_CLASS_SUBWEIGHT = 0.7;
 export const TEXT_CLUE_SUBWEIGHT = 0.3;
 export const FALLBACK_TEXT_CLUE_WEIGHT = TEXT_CLUE_SUBWEIGHT;
@@ -462,6 +471,8 @@ export function buildHealthReason(params: {
   textClues: TextClueAnalysis;
   behaviorSignals: BehaviorSignals;
   smoothedScore: number;
+  voiceReason?: string | null;
+  voiceScore?: number;
 }): string {
   const parts: string[] = [];
 
@@ -502,6 +513,12 @@ export function buildHealthReason(params: {
     parts.push("tone classifier fallback (text clues weighted 30%)");
   }
 
+  if (params.voiceReason && (params.voiceScore ?? 0) > 0) {
+    parts.push(params.voiceReason);
+  } else if (params.voiceReason && parts.length === 0) {
+    parts.push(params.voiceReason);
+  }
+
   if (parts.length === 0) {
     if (params.smoothedScore >= 35) {
       return "Elevated session friction signals detected.";
@@ -523,6 +540,11 @@ export interface ComputeHealthTurnInput {
   previousSmoothedScore: number | null;
   alpha?: number;
   now?: string;
+  /** Optional voice-vs-baseline signal (only adds weight when > 0). */
+  voiceScore?: number;
+  voiceLabel?: VoiceSignalLabel;
+  voiceRatio?: number | null;
+  voiceReason?: string | null;
 }
 
 export interface ComputeHealthTurnOutput {
@@ -574,9 +596,25 @@ export function computeHealthForTurn(
       ? Math.max(blendedToneScore, HOSTILE_MIN_TONE_SCORE)
       : blendedToneScore;
 
-  const rawScore = round2(
-    clampScore(TONE_WEIGHT * messageToneScore + BEHAVIOR_WEIGHT * behaviorScore)
-  );
+  const activeVoiceScore =
+    typeof input.voiceScore === "number" && input.voiceScore > 0
+      ? clampScore(input.voiceScore)
+      : 0;
+
+  const rawScore =
+    activeVoiceScore > 0
+      ? round2(
+          clampScore(
+            VOICE_MODE_TONE_WEIGHT * messageToneScore +
+              VOICE_MODE_BEHAVIOR_WEIGHT * behaviorScore +
+              VOICE_SIGNAL_WEIGHT * activeVoiceScore
+          )
+        )
+      : round2(
+          clampScore(
+            TONE_WEIGHT * messageToneScore + BEHAVIOR_WEIGHT * behaviorScore
+          )
+        );
   const smoothedScore = computeEwma(
     rawScore,
     input.previousSmoothedScore,
@@ -589,6 +627,8 @@ export function computeHealthForTurn(
     textClues,
     behaviorSignals: input.behaviorSignals,
     smoothedScore,
+    voiceReason: input.voiceReason,
+    voiceScore: activeVoiceScore,
   });
 
   const snapshot: HealthSnapshot = {
@@ -605,6 +645,9 @@ export function computeHealthForTurn(
     reason,
     disclaimer: HEALTH_DISCLAIMER,
     behavior_signals: { ...input.behaviorSignals },
+    voice_label: input.voiceLabel,
+    voice_ratio: input.voiceRatio ?? null,
+    voice_score: activeVoiceScore,
     updated_at: input.now ?? new Date().toISOString(),
   };
 

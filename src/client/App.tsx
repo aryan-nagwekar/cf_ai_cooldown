@@ -18,6 +18,11 @@ import {
   type TechnicalState,
   type TechnicalStatePatch,
 } from "../shared/types";
+import {
+  VOICE_MAX_RECORDING_SECONDS,
+  createEmptyVoiceBaseline,
+  type VoiceBaseline,
+} from "../shared/voice-signal";
 
 const SESSION_STORAGE_KEY = "cf_ai_cooldown_session_id";
 
@@ -179,6 +184,62 @@ function VentIcon() {
       <circle cx="12" cy="12" r="3" fill="currentColor" />
     </svg>
   );
+}
+
+function MicIcon({ active }: { active?: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {active ? (
+        <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+      ) : (
+        <>
+          <rect
+            x="9"
+            y="3"
+            width="6"
+            height="11"
+            rx="3"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function pickAudioMimeType(): { mimeType: string; ext: string } {
+  if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) {
+    return { mimeType: "", ext: "webm" };
+  }
+  const candidates: Array<{ mimeType: string; ext: string }> = [
+    { mimeType: "audio/webm;codecs=opus", ext: "webm" },
+    { mimeType: "audio/webm", ext: "webm" },
+    { mimeType: "audio/mp4", ext: "mp4" },
+  ];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported(c.mimeType)) return c;
+  }
+  return { mimeType: "", ext: "webm" };
+}
+
+function stripCodeForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, " (code block omitted) ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function formatSeconds(sec: number): string {
+  const s = Math.max(0, Math.min(VOICE_MAX_RECORDING_SECONDS, Math.floor(sec)));
+  return `0:${String(s).padStart(2, "0")}`;
 }
 
 /**
@@ -506,6 +567,35 @@ export function App() {
     []
   );
   const [handoffAudits, setHandoffAudits] = useState<HandoffAuditRecord[]>([]);
+  const [voiceBaseline, setVoiceBaseline] = useState<VoiceBaseline>(() =>
+    createEmptyVoiceBaseline()
+  );
+
+  // Voice recording & playback state
+  const [voiceStatus, setVoiceStatus] = useState<
+    "idle" | "recording" | "calibrating" | "transcribing"
+  >("idle");
+  const [voiceSeconds, setVoiceSeconds] = useState<number>(0);
+  const [voiceLevel, setVoiceLevel] = useState<number>(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [autoSendVoice, setAutoSendVoice] = useState<boolean>(false);
+  const [readRepliesAloud, setReadRepliesAloud] = useState<boolean>(false);
+  const [pendingVoiceRms, setPendingVoiceRms] = useState<number | null>(null);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<number | null>(null);
+  const tickTimerRef = useRef<number | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const rmsSamplesRef = useRef<number[]>([]);
+  const voiceModeRef = useRef<"transcribe" | "calibrate">("transcribe");
+  const pressStartRef = useRef<number>(0);
+  const suppressClickRef = useRef<boolean>(false);
+  const autoSendRef = useRef<boolean>(autoSendVoice);
+  autoSendRef.current = autoSendVoice;
+  const voiceStatusRef = useRef(voiceStatus);
+  voiceStatusRef.current = voiceStatus;
 
   const [handoffGoal, setHandoffGoal] = useState("");
   const [handoffNextStep, setHandoffNextStep] = useState("");
@@ -578,6 +668,9 @@ export function App() {
       if (Array.isArray(state.recentHandoffAudits)) {
         setHandoffAudits(state.recentHandoffAudits);
       }
+      if (state.voiceBaseline) {
+        setVoiceBaseline(state.voiceBaseline);
+      }
     },
   });
 
@@ -605,6 +698,7 @@ export function App() {
           cooldown?: CooldownSessionState;
           recentGuardDecisions?: GuardDecisionRecord[];
           recentHandoffAudits?: HandoffAuditRecord[];
+          voiceBaseline?: VoiceBaseline;
         };
         if (cancelled || !data) return;
         setGeneration(data.generation);
@@ -620,6 +714,9 @@ export function App() {
         }
         if (Array.isArray(data.recentHandoffAudits)) {
           setHandoffAudits(data.recentHandoffAudits);
+        }
+        if (data.voiceBaseline) {
+          setVoiceBaseline(data.voiceBaseline);
         }
       } catch (err) {
         console.error("Failed to fetch dashboard state:", err);
@@ -857,15 +954,346 @@ export function App() {
     }
   }, [agent, archivesCount, generation]);
 
+  const cleanupAudioResources = useCallback(() => {
+    if (meterTimerRef.current !== null) {
+      window.clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (tickTimerRef.current !== null) {
+      window.clearInterval(tickTimerRef.current);
+      tickTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      mediaStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setVoiceLevel(0);
+    setVoiceSeconds(0);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupAudioResources();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [cleanupAudioResources]);
+
+  const computeUtteranceRms = useCallback((): number => {
+    const samples = rmsSamplesRef.current;
+    if (samples.length === 0) return 0;
+    const voiced = samples.filter((v) => v >= 0.002);
+    const list = voiced.length >= 3 ? voiced : samples;
+    const sum = list.reduce((acc, v) => acc + v, 0);
+    return sum / list.length;
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state === "recording") {
+      try {
+        rec.stop();
+      } catch {
+        cleanupAudioResources();
+        setVoiceStatus("idle");
+      }
+    }
+  }, [cleanupAudioResources]);
+
+  const startRecording = useCallback(
+    async (mode: "transcribe" | "calibrate") => {
+      if (
+        voiceStatusRef.current !== "idle" ||
+        status === "streaming" ||
+        status === "submitted"
+      ) {
+        return;
+      }
+      setVoiceError(null);
+
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        setVoiceError(
+          "Microphone unavailable in this browser (HTTPS required on phone/Safari)."
+        );
+        return;
+      }
+      if (typeof MediaRecorder === "undefined") {
+        setVoiceError("Audio recording (MediaRecorder) is not supported here.");
+        return;
+      }
+
+      voiceModeRef.current = mode;
+      chunksRef.current = [];
+      rmsSamplesRef.current = [];
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        setVoiceError(
+          err instanceof Error && err.name === "NotAllowedError"
+            ? "Microphone permission denied. Text chat still works."
+            : "Could not access microphone."
+        );
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+
+      // Web Audio API RMS meter (measures loudness relative to user's baseline).
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          if (ctx.state === "suspended") {
+            void ctx.resume().catch(() => {});
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          audioCtxRef.current = ctx;
+
+          const data = new Float32Array(analyser.fftSize);
+          meterTimerRef.current = window.setInterval(() => {
+            analyser.getFloatTimeDomainData(data);
+            let sq = 0;
+            for (let i = 0; i < data.length; i++) {
+              sq += data[i] * data[i];
+            }
+            const rms = Math.sqrt(sq / data.length);
+            rmsSamplesRef.current.push(rms);
+            // Visual meter only (0..100%), never used as a fixed frustration threshold.
+            setVoiceLevel(Math.min(100, Math.round(rms * 420)));
+          }, 60);
+        }
+      } catch {
+        // Transcription still works even if Web Audio meter isn't available.
+      }
+
+      const { mimeType, ext } = pickAudioMimeType();
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+      } catch {
+        cleanupAudioResources();
+        setVoiceError("Failed to initialize audio recorder.");
+        return;
+      }
+
+      mediaRecorderRef.current = recorder;
+      setVoiceStatus(mode === "calibrate" ? "calibrating" : "recording");
+      setVoiceSeconds(0);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          chunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const utteranceRms = computeUtteranceRms();
+        const blobType = recorder.mimeType || mimeType || "audio/webm";
+        const chunks = chunksRef.current;
+        const currentMode = voiceModeRef.current;
+        chunksRef.current = [];
+        rmsSamplesRef.current = [];
+        cleanupAudioResources();
+
+        if (currentMode === "calibrate") {
+          if (utteranceRms < 0.0005) {
+            setVoiceStatus("idle");
+            setVoiceError("Audio was too quiet to calibrate. Try speaking normally.");
+            return;
+          }
+          try {
+            const next = (await agent.call("recordVoiceBaselineSample", [
+              utteranceRms,
+              true,
+            ])) as VoiceBaseline;
+            if (next) setVoiceBaseline(next);
+            setVoiceError(null);
+          } catch (err) {
+            setVoiceError(
+              err instanceof Error ? err.message : "Calibration failed."
+            );
+          } finally {
+            setVoiceStatus("idle");
+          }
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, { type: blobType });
+        if (audioBlob.size === 0) {
+          setVoiceStatus("idle");
+          setVoiceError("Recording was empty. Hold or tap to speak.");
+          return;
+        }
+
+        setVoiceStatus("transcribing");
+        try {
+          const form = new FormData();
+          form.append("audio", audioBlob, `clip.${ext}`);
+          form.append("sessionId", sessionId);
+
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            body: form,
+          });
+          const data = (await res.json()) as {
+            transcript?: string;
+            error?: string;
+          };
+
+          if (!res.ok) {
+            setVoiceError(data.error || `Transcription failed (${res.status}).`);
+            return;
+          }
+
+          const transcript = (data.transcript ?? "").trim();
+          if (!transcript) {
+            setVoiceError("No speech detected in clip. Try again.");
+            return;
+          }
+
+          setVoiceError(null);
+          if (autoSendRef.current) {
+            setPendingVoiceRms(null);
+            await sendMessage(
+              { text: transcript },
+              utteranceRms > 0 ? { body: { voiceRms: utteranceRms } } : undefined
+            );
+          } else {
+            setComposerText((prev) =>
+              prev.trim() ? `${prev.trim()} ${transcript}` : transcript
+            );
+            setPendingVoiceRms(utteranceRms > 0 ? utteranceRms : null);
+          }
+        } catch (err) {
+          setVoiceError(
+            err instanceof Error ? err.message : "Transcription request failed."
+          );
+        } finally {
+          setVoiceStatus("idle");
+        }
+      };
+
+      recorder.start();
+
+      const startedAt = Date.now();
+      tickTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        setVoiceSeconds(elapsed);
+        if (elapsed >= VOICE_MAX_RECORDING_SECONDS) {
+          stopRecording();
+        }
+      }, 250);
+    },
+    [agent, cleanupAudioResources, computeUtteranceRms, sendMessage, sessionId, status, stopRecording]
+  );
+
+  const handleMicPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      pressStartRef.current = Date.now();
+      suppressClickRef.current = true;
+      if (voiceStatusRef.current === "recording" || voiceStatusRef.current === "calibrating") {
+        stopRecording();
+      } else if (voiceStatusRef.current === "idle") {
+        void startRecording("transcribe");
+      }
+    },
+    [startRecording, stopRecording]
+  );
+
+  const handleMicPointerUp = useCallback(() => {
+    const heldMs = Date.now() - pressStartRef.current;
+    // Hold-to-talk: releasing after >= 400ms stops immediately; short tap keeps recording open.
+    if (
+      heldMs >= 400 &&
+      (voiceStatusRef.current === "recording" ||
+        voiceStatusRef.current === "calibrating")
+    ) {
+      stopRecording();
+    }
+  }, [stopRecording]);
+
+  const handleMicClick = useCallback(() => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    // Keyboard activation fallback (Enter/Space)
+    if (voiceStatusRef.current === "recording" || voiceStatusRef.current === "calibrating") {
+      stopRecording();
+    } else if (voiceStatusRef.current === "idle") {
+      void startRecording("transcribe");
+    }
+  }, [startRecording, stopRecording]);
+
+  // Optional browser speechSynthesis readout when replies finish streaming.
+  const prevBusyRef = useRef<boolean>(false);
+  const lastSpokenIdRef = useRef<string | null>(null);
+  const isBusyNow = status === "streaming" || status === "submitted";
+  useEffect(() => {
+    const finished = prevBusyRef.current && !isBusyNow;
+    prevBusyRef.current = isBusyNow;
+    if (!finished || !readRepliesAloud) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    const lastAssistant = [...messages]
+      .reverse()
+      .find((m) => m.role === "assistant");
+    if (!lastAssistant || lastAssistant.id === lastSpokenIdRef.current) return;
+
+    const textParts = Array.isArray(lastAssistant.parts)
+      ? lastAssistant.parts
+          .filter(
+            (p) =>
+              (p as unknown as Record<string, unknown>).type === "text" &&
+              typeof (p as unknown as Record<string, unknown>).text === "string"
+          )
+          .map((p) => String((p as unknown as Record<string, unknown>).text))
+      : [];
+    const spoken = stripCodeForSpeech(textParts.join(" "));
+    if (!spoken) return;
+
+    lastSpokenIdRef.current = lastAssistant.id;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(spoken);
+    window.speechSynthesis.speak(utter);
+  }, [isBusyNow, messages, readRepliesAloud]);
+
   const handleSubmitMessage = useCallback(
     async (e?: React.FormEvent) => {
       e?.preventDefault();
       const text = composerText.trim();
       if (!text || status === "streaming" || status === "submitted") return;
+      const rmsToSend = pendingVoiceRms;
       setComposerText("");
-      await sendMessage({ text });
+      setPendingVoiceRms(null);
+      await sendMessage(
+        { text },
+        rmsToSend && rmsToSend > 0 ? { body: { voiceRms: rmsToSend } } : undefined
+      );
     },
-    [composerText, sendMessage, status]
+    [composerText, pendingVoiceRms, sendMessage, status]
   );
 
   const lockedSet = useMemo(
@@ -1084,16 +1512,54 @@ export function App() {
             </div>
 
             <div className="composer-bar">
+              {(voiceStatus === "recording" ||
+                voiceStatus === "calibrating" ||
+                voiceStatus === "transcribing") && (
+                <div className="voice-active-bar" role="status" aria-live="polite">
+                  <span className="voice-rec-dot" aria-hidden="true" />
+                  <span className="voice-status-text">
+                    {voiceStatus === "calibrating"
+                      ? `CALIBRATING NORMAL VOICE · ${formatSeconds(voiceSeconds)} / 0:${VOICE_MAX_RECORDING_SECONDS}`
+                      : voiceStatus === "transcribing"
+                        ? "TRANSCRIBING WITH WHISPER…"
+                        : `REC · ${formatSeconds(voiceSeconds)} / 0:${VOICE_MAX_RECORDING_SECONDS}`}
+                  </span>
+                  {voiceStatus !== "transcribing" && (
+                    <span className="voice-level-track" aria-hidden="true">
+                      <span
+                        className="voice-level-fill"
+                        style={{ width: `${voiceLevel}%` }}
+                      />
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {voiceError && (
+                <div className="voice-error-line" role="alert">
+                  <strong>VOICE /</strong> {voiceError}
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ minHeight: 24, padding: "1px 6px", fontSize: 9.5 }}
+                    onClick={() => setVoiceError(null)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               <form className="composer-form" onSubmit={handleSubmitMessage}>
                 <div className="composer-wrap">
                   <label className="composer-label" htmlFor="log-entry-input">
                     NEW LOG ENTRY / SHIFT+ENTER FOR NEWLINE
+                    {pendingVoiceRms ? " · VOICE RMS ATTACHED" : ""}
                   </label>
                   <textarea
                     id="log-entry-input"
                     className="composer-input"
                     rows={1}
-                    placeholder="Log bug, stack trace, or attempt…"
+                    placeholder="Log bug or tap mic…"
                     value={composerText}
                     onChange={(e) => setComposerText(e.target.value)}
                     onKeyDown={(e) => {
@@ -1104,6 +1570,43 @@ export function App() {
                     }}
                   />
                 </div>
+                <button
+                  type="button"
+                  className={`btn mic-btn${
+                    voiceStatus === "recording" || voiceStatus === "calibrating"
+                      ? " recording"
+                      : ""
+                  }`}
+                  onPointerDown={handleMicPointerDown}
+                  onPointerUp={handleMicPointerUp}
+                  onPointerCancel={handleMicPointerUp}
+                  onClick={handleMicClick}
+                  disabled={isBusy || voiceStatus === "transcribing"}
+                  aria-pressed={
+                    voiceStatus === "recording" || voiceStatus === "calibrating"
+                  }
+                  aria-label={
+                    voiceStatus === "recording" || voiceStatus === "calibrating"
+                      ? "Stop recording"
+                      : "Hold or tap to record voice message"
+                  }
+                  title="Tap to start/stop, or hold to talk (max 30s)"
+                >
+                  <MicIcon
+                    active={
+                      voiceStatus === "recording" ||
+                      voiceStatus === "calibrating"
+                    }
+                  />
+                  <span>
+                    {voiceStatus === "recording" ||
+                    voiceStatus === "calibrating"
+                      ? "STOP"
+                      : voiceStatus === "transcribing"
+                        ? "…"
+                        : "MIC"}
+                  </span>
+                </button>
                 {isBusy ? (
                   <button
                     type="button"
@@ -1122,6 +1625,60 @@ export function App() {
                   </button>
                 )}
               </form>
+
+              <div className="voice-meta-row">
+                <span className="voice-privacy">
+                  Audio transcribed, never stored. Max 30s.
+                </span>
+                <div className="voice-options">
+                  <button
+                    type="button"
+                    className="btn btn-ghost voice-cal-btn"
+                    disabled={
+                      !connected || isBusy || voiceStatus === "transcribing"
+                    }
+                    onClick={() => {
+                      if (voiceStatus === "calibrating") {
+                        stopRecording();
+                      } else {
+                        void startRecording("calibrate");
+                      }
+                    }}
+                    title="Say a normal sentence to set your personal loudness baseline"
+                  >
+                    {voiceStatus === "calibrating"
+                      ? "Finish cal"
+                      : voiceBaseline.calibrated
+                        ? "Baseline: ready"
+                        : `Calibrate (${voiceBaseline.samples.length}/2)`}
+                  </button>
+                  <label className="voice-toggle">
+                    <input
+                      type="checkbox"
+                      checked={autoSendVoice}
+                      onChange={(e) => setAutoSendVoice(e.target.checked)}
+                    />
+                    <span>Auto-send</span>
+                  </label>
+                  <label className="voice-toggle">
+                    <input
+                      type="checkbox"
+                      checked={readRepliesAloud}
+                      onChange={(e) => {
+                        setReadRepliesAloud(e.target.checked);
+                        if (
+                          !e.target.checked &&
+                          typeof window !== "undefined" &&
+                          "speechSynthesis" in window
+                        ) {
+                          window.speechSynthesis.cancel();
+                        }
+                      }}
+                    />
+                    <span>Read replies</span>
+                  </label>
+                </div>
+              </div>
             </div>
           </main>
 
@@ -1198,6 +1755,18 @@ export function App() {
                     rej: {health.behavior_signals.rejected_suggestions_count}
                   </span>
                   <span className="readout-chip">turn: {health.turn_index}</span>
+                  {health.voice_label && (
+                    <span
+                      className={`readout-chip${
+                        health.voice_label === "frustrated" ? " warn" : ""
+                      }`}
+                    >
+                      voice:{" "}
+                      {health.voice_ratio != null
+                        ? `${health.voice_label} (${health.voice_ratio.toFixed(1)}x)`
+                        : health.voice_label}
+                    </span>
+                  )}
                   {health.used_fallback && (
                     <span className="readout-chip warn">fallback</span>
                   )}

@@ -55,6 +55,12 @@ import {
   mergeLlmSecondOpinion,
   type LlmGuardOpinion,
 } from "../shared/pressure-guard";
+import {
+  createEmptyVoiceBaseline,
+  evaluateVoiceSignal,
+  updateVoiceBaseline,
+  type VoiceBaseline,
+} from "../shared/voice-signal";
 import { parseJsonTolerant } from "../shared/tolerant-parser";
 import {
   HEALTH_DISCLAIMER,
@@ -85,6 +91,7 @@ import type { CooldownWorkflow } from "../workflows/cooldown-workflow";
 
 export const CODING_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast" as const;
 export const TONE_MODEL = "@cf/meta/llama-3.2-3b-instruct" as const;
+export const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo" as const;
 export const TONE_TIMEOUT_MS = 3000;
 export const GUARD_OPINION_TIMEOUT_MS = 3000;
 
@@ -321,6 +328,7 @@ export interface DashboardPayload {
   recentGuardDecisions: GuardDecisionRecord[];
   recentHandoffAudits: HandoffAuditRecord[];
   allowedFiles: string[];
+  voiceBaseline: VoiceBaseline;
 }
 
 export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> {
@@ -335,6 +343,7 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
     recentGuardDecisions: [],
     recentHandoffAudits: [],
     allowedFiles: [],
+    voiceBaseline: createEmptyVoiceBaseline(),
   };
 
   private get sqlDb(): SqlExecutor {
@@ -404,6 +413,7 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
       recentGuardDecisions,
       recentHandoffAudits,
       allowedFiles: this.state?.allowedFiles ?? [],
+      voiceBaseline: this.state?.voiceBaseline ?? createEmptyVoiceBaseline(),
     });
   }
 
@@ -505,7 +515,8 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
 
   private async recordTurnHealth(
     generation: number,
-    userMessage: string
+    userMessage: string,
+    voiceRms?: number | null
   ): Promise<void> {
     try {
       ensureSchema(this.sqlDb);
@@ -536,6 +547,18 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
       const { toneLabel, usedFallback } =
         await this.classifyToneWithTimeout(userMessage);
 
+      // Optional voice-vs-baseline evaluation (never stores audio — only RMS float).
+      let nextBaseline =
+        this.state?.voiceBaseline ?? createEmptyVoiceBaseline();
+      let voiceEval = null;
+      if (typeof voiceRms === "number" && Number.isFinite(voiceRms) && voiceRms > 0) {
+        voiceEval = evaluateVoiceSignal(voiceRms, userMessage, nextBaseline);
+        // Learn user's normal speaking baseline from early neutral/calm recordings.
+        if (!nextBaseline.calibrated || voiceEval.sentiment === "neutral") {
+          nextBaseline = updateVoiceBaseline(nextBaseline, voiceRms, false);
+        }
+      }
+
       const { snapshot } = computeHealthForTurn({
         generation,
         turnIndex: nextTurnIndex,
@@ -544,6 +567,10 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
         usedFallback,
         behaviorSignals: behaviorResult.signals,
         previousSmoothedScore: previousSmoothed,
+        voiceScore: voiceEval?.voiceScore,
+        voiceLabel: voiceEval?.label,
+        voiceRatio: voiceEval?.ratio ?? null,
+        voiceReason: voiceEval?.reason ?? null,
       });
 
       appendHealthEvent(this.sqlDb, {
@@ -569,6 +596,7 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
         health: snapshot,
         archivesCount: archives.length,
         lastErrorSignature: behaviorResult.errorSignature,
+        voiceBaseline: nextBaseline,
       });
     } catch (err) {
       console.error("[CooldownAgent] Failed to record turn health:", err);
@@ -848,7 +876,14 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
           latestUserText
         );
       }
-      this.ctx.waitUntil(this.recordTurnHealth(generation, latestUserText));
+      const rawRms = options?.body?.voiceRms;
+      const voiceRms =
+        typeof rawRms === "number" && Number.isFinite(rawRms) && rawRms > 0
+          ? rawRms
+          : null;
+      this.ctx.waitUntil(
+        this.recordTurnHealth(generation, latestUserText, voiceRms)
+      );
     }
 
     const system = buildCodingSystemPrompt(technicalState);
@@ -926,7 +961,36 @@ export class CooldownAgent extends AIChatAgent<CooldownEnv, CooldownAgentState> 
       recentGuardDecisions: getGuardDecisions(this.sqlDb, 20),
       recentHandoffAudits: getHandoffAudits(this.sqlDb, 20),
       allowedFiles: this.state?.allowedFiles ?? [],
+      voiceBaseline: this.state?.voiceBaseline ?? createEmptyVoiceBaseline(),
     };
+  }
+
+  async recordVoiceBaselineSample(
+    rms: number,
+    isCalibration = false
+  ): Promise<VoiceBaseline> {
+    const prev = this.state?.voiceBaseline ?? createEmptyVoiceBaseline();
+    const next = updateVoiceBaseline(prev, rms, isCalibration);
+    this.setState({
+      ...this.state,
+      voiceBaseline: next,
+    });
+    return next;
+  }
+
+  async consumeVoiceRateLimit(): Promise<{
+    allowed: boolean;
+    count: number;
+    limit: number;
+    retryAfterSeconds: number;
+  }> {
+    ensureSchema(this.sqlDb);
+    const chatLimit = Math.max(
+      1,
+      Number(this.env.RATE_LIMIT_CHAT_PER_HOUR ?? DEFAULT_CHAT_PER_HOUR) ||
+        DEFAULT_CHAT_PER_HOUR
+    );
+    return checkAndRecordRateLimit(this.sqlDb, "chat", chatLimit, ONE_HOUR_MS);
   }
 
   async saveTechnicalStateEdits(
@@ -1247,6 +1311,7 @@ for (const methodName of [
   "confirmPendingConstraint",
   "dismissPendingConstraint",
   "setAllowedFiles",
+  "recordVoiceBaselineSample",
   "startCooldown",
   "submitCooldownDecision",
   "archiveCurrentGeneration",

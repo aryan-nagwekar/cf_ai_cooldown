@@ -1,3 +1,5 @@
+import type { VoiceBaseline, VoiceSignalLabel } from "./voice-signal";
+
 export type EditableTechnicalField =
   | "goal"
   | "relevant_code"
@@ -75,6 +77,9 @@ export interface HealthSnapshot {
   reason: string;
   disclaimer: typeof HEALTH_DISCLAIMER;
   behavior_signals: BehaviorSignals;
+  voice_label?: VoiceSignalLabel;
+  voice_ratio?: number | null;
+  voice_score?: number;
   updated_at: string;
 }
 
@@ -257,6 +262,7 @@ export interface CooldownAgentState {
   recentGuardDecisions: GuardDecisionRecord[];
   recentHandoffAudits: HandoffAuditRecord[];
   allowedFiles: string[];
+  voiceBaseline: VoiceBaseline;
 }
 
 export function createEmptyTechnicalState(generation = 1): TechnicalState {

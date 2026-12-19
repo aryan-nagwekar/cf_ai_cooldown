@@ -731,6 +731,143 @@ body,
   letter-spacing: 0.06em;
 }
 
+/* ── Voice Input Controls ── */
+.mic-btn {
+  min-height: 42px;
+  padding: 0 11px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mic-btn.recording,
+.mic-btn.recording:hover:not(:disabled) {
+  background: var(--hot-dark);
+  color: #ffffff;
+}
+
+.voice-active-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  background: var(--screen);
+  color: var(--screen-mint);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.voice-rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hot);
+  flex-shrink: 0;
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.voice-status-text {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-level-track {
+  flex: 1;
+  min-width: 48px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(140, 245, 197, 0.35);
+}
+
+.voice-level-fill {
+  display: block;
+  height: 100%;
+  background: var(--screen-mint);
+  transition: width 0.08s linear;
+}
+
+.voice-error-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: #fff0ee;
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.voice-error-line strong {
+  color: var(--hot-dark);
+}
+
+.voice-meta-row {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-privacy {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.voice-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.voice-cal-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 9.5px;
+}
+
+.voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.voice-toggle input {
+  accent-color: var(--ink);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
 /* ── Right Control Instrument Panel ── */
 .instrument-pane {
   display: flex;
@@ -1247,6 +1384,26 @@ body,
 
   .composer-input {
     min-height: 46px;
+  }
+
+  .composer-form {
+    gap: 6px;
+  }
+
+  .composer-send {
+    min-height: 46px;
+    padding: 0 13px;
+    font-size: 17px;
+  }
+
+  .mic-btn {
+    min-height: 46px;
+    padding: 0 9px;
+    font-size: 14px;
+  }
+
+  .voice-meta-row {
+    gap: 5px;
   }
 
   .dial-wrap {

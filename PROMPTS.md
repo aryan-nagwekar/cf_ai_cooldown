@@ -29,11 +29,12 @@ All packages are pinned with `--save-exact` (no `^` or `~`). Verified against th
 | `typescript` | `7.1.2` | TypeScript compiler. |
 | `@types/react` | `19.3.4` | React 19 types. |
 | `@types/react-dom` | `19.3.0` | React 19 DOM types. |
-| `vitest` | `4.1.12` | Unit test runner (52 passing tests). |
+| `vitest` | `4.1.12` | Unit test runner (59 passing tests). |
 
 ## Workers AI Models (Exact IDs)
 - **Coding replies, extraction, Cooldown draft, paraphrase check:** `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
 - **Tone classification (3s timeout + fallback):** `@cf/meta/llama-3.2-3b-instruct`
+- **Speech-to-text (optional voice input, no audio stored):** `@cf/openai/whisper-large-v3-turbo`
 - **Guard second opinion (optional, OFF by default via `ENABLE_LLM_GUARD_OPINION="false"`):** `@cf/meta/llama-3.2-3b-instruct`
 
 ---
