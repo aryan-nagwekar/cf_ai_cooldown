@@ -1,9 +1,20 @@
+import { filterValidCodeSnippets } from "../shared/normalizer";
 import {
   EDITABLE_TECHNICAL_FIELDS,
   createEmptyTechnicalState,
   type ChatArchiveRecord,
   type EditableTechnicalField,
+  type FactCheckStatus,
+  type GuardAction,
+  type GuardDecisionRecord,
+  type GuardDecisionStatus,
+  type GuardOutcome,
+  type HandoffAuditAction,
+  type HandoffAuditRecord,
+  type HandoffDraft,
   type HealthEvent,
+  type PendingConstraintProposal,
+  type StrictSnapshotFields,
   type TechnicalState,
   type TechnicalStatePatch,
   type ToneLabel,
@@ -63,6 +74,57 @@ export function ensureSchema(sql: SqlExecutor): void {
       generation INTEGER PRIMARY KEY,
       messages_json TEXT NOT NULL,
       archived_at TEXT NOT NULL
+    )
+  `);
+
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS guard_decisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tool_call_id TEXT NOT NULL UNIQUE,
+      generation INTEGER NOT NULL,
+      file_path TEXT NOT NULL,
+      action TEXT NOT NULL,
+      outcome TEXT NOT NULL,
+      decision TEXT NOT NULL,
+      flags_json TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS handoff_audits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workflow_id TEXT NOT NULL,
+      from_generation INTEGER NOT NULL,
+      to_generation INTEGER,
+      action TEXT NOT NULL,
+      fact_check_status TEXT,
+      mismatches_json TEXT NOT NULL DEFAULT '[]',
+      override_reason TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS applied_restarts (
+      workflow_id TEXT PRIMARY KEY,
+      from_generation INTEGER NOT NULL,
+      to_generation INTEGER NOT NULL,
+      applied_at TEXT NOT NULL
+    )
+  `);
+
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS pending_constraints (
+      id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      source_excerpt TEXT NOT NULL,
+      suspicious INTEGER NOT NULL DEFAULT 0,
+      suspicious_reason TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL
     )
   `);
 }
@@ -273,7 +335,11 @@ export function applyModelTechnicalStateUpdate(
   }
 
   if (!locked.has("relevant_code") && patch.relevant_code) {
-    const incoming = normalizeStringRecord(patch.relevant_code);
+    // Pre-Stage-3 fix (2): only accept concrete code snippets from model
+    // extraction (reject prose-only descriptions).
+    const incoming = filterValidCodeSnippets(
+      normalizeStringRecord(patch.relevant_code)
+    );
     if (Object.keys(incoming).length > 0) {
       const merged = { ...current.relevant_code, ...incoming };
       if (JSON.stringify(merged) !== JSON.stringify(current.relevant_code)) {
@@ -304,16 +370,9 @@ export function applyModelTechnicalStateUpdate(
     }
   }
 
-  if (!locked.has("constraints") && Array.isArray(patch.constraints)) {
-    const incoming = normalizeStringArray(patch.constraints);
-    if (incoming.length > 0) {
-      const merged = mergeUniqueStrings(current.constraints, incoming);
-      if (JSON.stringify(merged) !== JSON.stringify(current.constraints)) {
-        next.constraints = merged;
-        changed = true;
-      }
-    }
-  }
+  // Stage 3 invariant: untrusted chat extraction must NEVER silently write
+  // into `constraints`. Candidate constraints are routed to `pending_constraints`
+  // for explicit user confirmation instead.
 
   if (
     !locked.has("tried_approaches") &&
@@ -608,5 +667,419 @@ export function getChatArchive(
       typeof row.archived_at === "string"
         ? row.archived_at
         : new Date().toISOString(),
+  };
+}
+
+/* ── Stage 3: Guard Decisions ── */
+
+function rowToGuardDecision(row: Record<string, unknown>): GuardDecisionRecord {
+  return {
+    id: row.id !== undefined ? Number(row.id) : undefined,
+    tool_call_id: String(row.tool_call_id ?? ""),
+    generation: Number(row.generation ?? 1),
+    file_path: String(row.file_path ?? ""),
+    action: String(row.action ?? "edit") as GuardAction,
+    outcome: String(row.outcome ?? "allow") as GuardOutcome,
+    decision: String(row.decision ?? "auto_allowed") as GuardDecisionStatus,
+    flags_json: String(row.flags_json ?? "[]"),
+    reason: String(row.reason ?? ""),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
+
+export function upsertGuardDecision(
+  sql: SqlExecutor,
+  entry: Omit<GuardDecisionRecord, "id" | "updated_at"> & { updated_at?: string }
+): GuardDecisionRecord {
+  const updatedAt = entry.updated_at ?? entry.created_at;
+  sql.exec(
+    `
+    INSERT INTO guard_decisions (
+      tool_call_id,
+      generation,
+      file_path,
+      action,
+      outcome,
+      decision,
+      flags_json,
+      reason,
+      created_at,
+      updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tool_call_id) DO UPDATE SET
+      decision = CASE
+        WHEN guard_decisions.decision IN ('approved', 'rejected')
+          AND excluded.decision = 'pending_approval'
+        THEN guard_decisions.decision
+        ELSE excluded.decision
+      END,
+      reason = CASE
+        WHEN excluded.reason != '' THEN excluded.reason
+        ELSE guard_decisions.reason
+      END,
+      updated_at = excluded.updated_at
+    `,
+    entry.tool_call_id,
+    entry.generation,
+    entry.file_path,
+    entry.action,
+    entry.outcome,
+    entry.decision,
+    entry.flags_json,
+    entry.reason,
+    entry.created_at,
+    updatedAt
+  );
+
+  const row = sql
+    .exec(
+      `SELECT * FROM guard_decisions WHERE tool_call_id = ? LIMIT 1`,
+      entry.tool_call_id
+    )
+    .toArray()[0];
+
+  return row
+    ? rowToGuardDecision(row)
+    : { ...entry, updated_at: updatedAt };
+}
+
+export function updateGuardApprovalStatus(
+  sql: SqlExecutor,
+  toolCallId: string,
+  approved: boolean,
+  reason = "",
+  now = new Date().toISOString()
+): GuardDecisionRecord | null {
+  const existing = sql
+    .exec(
+      `SELECT * FROM guard_decisions WHERE tool_call_id = ? LIMIT 1`,
+      toolCallId
+    )
+    .toArray()[0];
+  if (!existing) return null;
+
+  const status: GuardDecisionStatus = approved ? "approved" : "rejected";
+  sql.exec(
+    `
+    UPDATE guard_decisions
+    SET decision = ?, reason = ?, updated_at = ?
+    WHERE tool_call_id = ?
+    `,
+    status,
+    reason || String(existing.reason ?? ""),
+    now,
+    toolCallId
+  );
+
+  const row = sql
+    .exec(
+      `SELECT * FROM guard_decisions WHERE tool_call_id = ? LIMIT 1`,
+      toolCallId
+    )
+    .toArray()[0];
+  return row ? rowToGuardDecision(row) : null;
+}
+
+export function getGuardDecisions(
+  sql: SqlExecutor,
+  limit = 20
+): GuardDecisionRecord[] {
+  return sql
+    .exec(`SELECT * FROM guard_decisions ORDER BY id DESC LIMIT ?`, limit)
+    .toArray()
+    .map(rowToGuardDecision);
+}
+
+export function countRejectedGuardDecisions(
+  sql: SqlExecutor,
+  generation: number
+): number {
+  const row = sql
+    .exec(
+      `SELECT COUNT(*) AS cnt FROM guard_decisions WHERE generation = ? AND decision = 'rejected'`,
+      generation
+    )
+    .toArray()[0];
+  return Number(row?.cnt ?? 0);
+}
+
+/* ── Stage 3: Handoff Audits & Idempotent Restart ── */
+
+function rowToHandoffAudit(row: Record<string, unknown>): HandoffAuditRecord {
+  return {
+    id: row.id !== undefined ? Number(row.id) : undefined,
+    workflow_id: String(row.workflow_id ?? ""),
+    from_generation: Number(row.from_generation ?? 1),
+    to_generation:
+      row.to_generation !== null && row.to_generation !== undefined
+        ? Number(row.to_generation)
+        : null,
+    action: String(row.action ?? "blocked") as HandoffAuditAction,
+    fact_check_status:
+      typeof row.fact_check_status === "string"
+        ? (row.fact_check_status as FactCheckStatus)
+        : null,
+    mismatches_json: String(row.mismatches_json ?? "[]"),
+    override_reason:
+      typeof row.override_reason === "string" ? row.override_reason : null,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+export function appendHandoffAudit(
+  sql: SqlExecutor,
+  entry: Omit<HandoffAuditRecord, "id">
+): HandoffAuditRecord {
+  sql.exec(
+    `
+    INSERT INTO handoff_audits (
+      workflow_id,
+      from_generation,
+      to_generation,
+      action,
+      fact_check_status,
+      mismatches_json,
+      override_reason,
+      created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    entry.workflow_id,
+    entry.from_generation,
+    entry.to_generation,
+    entry.action,
+    entry.fact_check_status,
+    entry.mismatches_json,
+    entry.override_reason,
+    entry.created_at
+  );
+
+  const row = sql
+    .exec(`SELECT * FROM handoff_audits ORDER BY id DESC LIMIT 1`)
+    .toArray()[0];
+  return row ? rowToHandoffAudit(row) : { ...entry };
+}
+
+export function getHandoffAudits(
+  sql: SqlExecutor,
+  limit = 20
+): HandoffAuditRecord[] {
+  return sql
+    .exec(`SELECT * FROM handoff_audits ORDER BY id DESC LIMIT ?`, limit)
+    .toArray()
+    .map(rowToHandoffAudit);
+}
+
+export interface ApplyIdempotentRestartInput {
+  workflowId: string;
+  fromGeneration: number;
+  messagesJson: string;
+  strictFields: StrictSnapshotFields;
+  draft: HandoffDraft;
+  factCheckStatus: FactCheckStatus;
+  mismatchesJson: string;
+  overrideReason: string | null;
+  now?: string;
+}
+
+export interface ApplyIdempotentRestartResult {
+  alreadyApplied: boolean;
+  fromGeneration: number;
+  toGeneration: number;
+  technicalState: TechnicalState;
+}
+
+/**
+ * Applies a Cooldown clean-room restart IDEMPOTENTLY on `workflowId`.
+ * Retrying with the same `workflowId` never increments generation twice,
+ * never re-archives, and never duplicates the audit row.
+ */
+export function applyIdempotentRestart(
+  sql: SqlExecutor,
+  input: ApplyIdempotentRestartInput
+): ApplyIdempotentRestartResult {
+  const now = input.now ?? new Date().toISOString();
+
+  const existing = sql
+    .exec(
+      `SELECT * FROM applied_restarts WHERE workflow_id = ? LIMIT 1`,
+      input.workflowId
+    )
+    .toArray()[0];
+
+  if (existing) {
+    const toGeneration = Number(existing.to_generation);
+    return {
+      alreadyApplied: true,
+      fromGeneration: Number(existing.from_generation),
+      toGeneration,
+      technicalState: getTechnicalState(sql, toGeneration, now),
+    };
+  }
+
+  const fromGeneration = input.fromGeneration;
+  const toGeneration = Math.max(getCurrentGeneration(sql), fromGeneration) + 1;
+
+  // 1. Archive prior generation transcript (never delete).
+  archiveChatGeneration(sql, fromGeneration, input.messagesJson, now);
+
+  // 2. Create new generation technical_state using verbatim strict fields
+  //    plus normalized LLM-written summary fields.
+  const nextState: TechnicalState = {
+    generation: toGeneration,
+    goal: input.draft.goal,
+    relevant_code: { ...input.strictFields.relevant_code },
+    latest_attempt: input.strictFields.latest_attempt,
+    failing_tests: [...input.strictFields.failing_tests],
+    constraints: [...input.strictFields.constraints],
+    tried_approaches: [...input.draft.tried_approaches],
+    next_step: input.draft.next_step,
+    // Keep constraints locked if they were previously locked by user confirmation.
+    user_edited_fields:
+      input.strictFields.constraints.length > 0 ? ["constraints"] : [],
+    updated_at: now,
+  };
+  persistTechnicalState(sql, nextState);
+
+  // 3. Record idempotency key.
+  sql.exec(
+    `
+    INSERT INTO applied_restarts (workflow_id, from_generation, to_generation, applied_at)
+    VALUES (?, ?, ?, ?)
+    `,
+    input.workflowId,
+    fromGeneration,
+    toGeneration,
+    now
+  );
+
+  // 4. Append handoff audit row.
+  appendHandoffAudit(sql, {
+    workflow_id: input.workflowId,
+    from_generation: fromGeneration,
+    to_generation: toGeneration,
+    action: input.overrideReason ? "manual_override" : "applied",
+    fact_check_status: input.factCheckStatus,
+    mismatches_json: input.mismatchesJson,
+    override_reason: input.overrideReason,
+    created_at: now,
+  });
+
+  return {
+    alreadyApplied: false,
+    fromGeneration,
+    toGeneration,
+    technicalState: nextState,
+  };
+}
+
+/* ── Stage 3: Pending Constraint Confirmations ── */
+
+function rowToPendingConstraint(
+  row: Record<string, unknown>
+): PendingConstraintProposal {
+  return {
+    id: String(row.id ?? ""),
+    text: String(row.text ?? ""),
+    source_excerpt: String(row.source_excerpt ?? ""),
+    suspicious: Number(row.suspicious ?? 0) === 1,
+    suspicious_reason:
+      typeof row.suspicious_reason === "string" ? row.suspicious_reason : null,
+    status: String(row.status ?? "pending") as
+      | "pending"
+      | "confirmed"
+      | "dismissed",
+    created_at: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+export function queuePendingConstraint(
+  sql: SqlExecutor,
+  proposal: Omit<PendingConstraintProposal, "status">
+): PendingConstraintProposal | null {
+  const duplicate = sql
+    .exec(
+      `SELECT id FROM pending_constraints WHERE lower(text) = lower(?) AND status = 'pending' LIMIT 1`,
+      proposal.text
+    )
+    .toArray();
+  if (duplicate.length > 0) return null;
+
+  sql.exec(
+    `
+    INSERT INTO pending_constraints (
+      id,
+      text,
+      source_excerpt,
+      suspicious,
+      suspicious_reason,
+      status,
+      created_at
+    ) VALUES (?, ?, ?, ?, ?, 'pending', ?)
+    `,
+    proposal.id,
+    proposal.text,
+    proposal.source_excerpt,
+    proposal.suspicious ? 1 : 0,
+    proposal.suspicious_reason,
+    proposal.created_at
+  );
+
+  const row = sql
+    .exec(`SELECT * FROM pending_constraints WHERE id = ? LIMIT 1`, proposal.id)
+    .toArray()[0];
+  return row ? rowToPendingConstraint(row) : { ...proposal, status: "pending" };
+}
+
+export function getPendingConstraints(
+  sql: SqlExecutor
+): PendingConstraintProposal[] {
+  return sql
+    .exec(
+      `SELECT * FROM pending_constraints WHERE status = 'pending' ORDER BY created_at DESC`
+    )
+    .toArray()
+    .map(rowToPendingConstraint);
+}
+
+export function resolvePendingConstraint(
+  sql: SqlExecutor,
+  id: string,
+  decision: "confirmed" | "dismissed",
+  generation: number,
+  now = new Date().toISOString()
+): { constraint: PendingConstraintProposal | null; technicalState: TechnicalState } {
+  const row = sql
+    .exec(`SELECT * FROM pending_constraints WHERE id = ? LIMIT 1`, id)
+    .toArray()[0];
+
+  if (!row) {
+    return {
+      constraint: null,
+      technicalState: getTechnicalState(sql, generation, now),
+    };
+  }
+
+  const parsed = rowToPendingConstraint(row);
+  sql.exec(
+    `UPDATE pending_constraints SET status = ? WHERE id = ?`,
+    decision,
+    id
+  );
+
+  let state = getTechnicalState(sql, generation, now);
+  if (decision === "confirmed") {
+    const merged = mergeUniqueStrings(state.constraints, [parsed.text]);
+    state = applyUserTechnicalStateEdit(
+      sql,
+      generation,
+      { constraints: merged },
+      now
+    );
+  }
+
+  return {
+    constraint: { ...parsed, status: decision },
+    technicalState: state,
   };
 }

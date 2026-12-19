@@ -22,6 +22,14 @@ Architecture, pinned package sources, and prompt history for `cf_ai_cooldown`.
   - Pressure Guard (HITL approval for test weakening/deletion or constraint violations; warning vs approval for soft flags).
   - Cooldown Workflow (snapshot copy + exact check + LLM neutralizer for `goal`, `next_step`, `tried_approaches` + fail-closed paraphrase check with logged manual override).
 
+## Stage 3 Additions
+
+- **Few-shot tone classifier (`@cf/meta/llama-3.2-3b-instruct`):** Added explicit neutral bug-report examples so calm error reports stay `"neutral"`. A lone `"frustrated"` label is down-weighted (`LONE_FRUSTRATED_SCORE = 20`) when deterministic text clues and behavior signals are both zero.
+- **Code-only `relevant_code`:** Extraction prompt requires verbatim code snippets with concrete syntax; `filterValidCodeSnippets` rejects prose-only descriptions.
+- **Untrusted constraints:** Chat extraction never writes `constraints` directly. Both deterministic screening (`extractConstraintCandidates` / `assessConstraintTrust`) and model-suggested constraints (`suggested_constraints`) route to `pending_constraints` for explicit Confirm/Dismiss.
+- **Pressure Guard (`src/shared/pressure-guard.ts` + `proposeCodeChange` tool):** Deterministic rules run first (test delete/edit/rename, removed assertions, skip/xfail/only markers, commented-out asserts, bypass flags, constraint violations = always HITL approval; soft flags = warning when calm, approval when elevated/high). Optional Llama second opinion runs only on unclear cases with no hard flags and can never clear a rule-based flag. Reject button decisions replace the phrase-matching heuristic for `rejected_suggestions_count`.
+- **Cooldown Workflow (`src/workflows/cooldown-workflow.ts`):** `AgentWorkflow` with every step in `step.do`: `snapshot-state` → `copy-strict-fields` → `generate-neutral-draft` → `normalize-draft` → `exact-check-N` → `paraphrase-check-N` (fail-closed `"could_not_verify"`, veto invariant) → `present-handoff-N` → `wait-confirmation-N` (`apply` / `recheck` / audited `override` / `cancel`) → idempotent `apply-restart` keyed on `workflowId`.
+
 ## Exact-Pinned Dependencies & Sources
 
 All packages are pinned with `--save-exact` (no `^` or `~`). Versions verified against the npm registry (`npm view <pkg> version`) on 2026-12-19:

@@ -390,6 +390,300 @@ body,
   color: #ff9492;
 }
 
+/* Stage 3: Message stack & Pressure Guard approval cards */
+.msg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-cooldown {
+  border-color: rgba(88, 166, 255, 0.45);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.btn-cooldown:hover:not(:disabled) {
+  background: rgba(88, 166, 255, 0.24);
+}
+
+.btn-danger {
+  background: #b62324;
+  border-color: #f85149;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #d03537;
+}
+
+.btn-inline-group {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.guard-card {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.guard-card.high {
+  border-color: rgba(248, 81, 73, 0.5);
+}
+
+.guard-card.elevated {
+  border-color: rgba(210, 153, 34, 0.5);
+}
+
+.guard-card.calm {
+  border-color: rgba(63, 185, 80, 0.4);
+}
+
+.guard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guard-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.guard-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.guard-action {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.guard-path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.guard-summary {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.guard-code {
+  margin: 0;
+  max-height: 200px;
+}
+
+.guard-flags {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.guard-flag.hard {
+  color: #ff9492;
+}
+
+.guard-flag.soft {
+  color: #e3b341;
+}
+
+.guard-evidence {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.guard-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.guard-reason-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.guard-btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* Pending constraints confirmation card */
+.pending-card {
+  border-color: rgba(210, 153, 34, 0.45);
+}
+
+.pending-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.pending-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pending-item.suspicious {
+  border-color: rgba(248, 81, 73, 0.5);
+}
+
+.pending-text {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pending-reason {
+  font-size: 11.5px;
+  color: #ff9492;
+}
+
+.pending-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.audit-summary {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* Cooldown Handoff Review Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 80;
+}
+
+.modal-card {
+  width: min(680px, 100%);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.modal-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.fact-check-box {
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fact-check-box.passed {
+  border-color: rgba(63, 185, 80, 0.45);
+  background: var(--calm-soft);
+}
+
+.fact-check-box.blocked {
+  border-color: rgba(248, 81, 73, 0.5);
+  background: var(--high-soft);
+}
+
+.mismatch-detail {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.strict-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.override-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 959px) {
+  .header-cooldown-btn {
+    display: none;
+  }
+}
+
 /* Composer */
 .composer-bar {
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));

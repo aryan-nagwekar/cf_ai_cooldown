@@ -1,7 +1,8 @@
 import { routeAgentRequest } from "agents";
 import { CooldownAgent, type CooldownEnv } from "./agent/cooldown-agent";
+import { CooldownWorkflow } from "./workflows/cooldown-workflow";
 
-export { CooldownAgent };
+export { CooldownAgent, CooldownWorkflow };
 
 export default {
   async fetch(request: Request, env: CooldownEnv): Promise<Response> {

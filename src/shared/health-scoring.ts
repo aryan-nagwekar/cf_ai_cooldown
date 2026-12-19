@@ -22,6 +22,12 @@ export const TONE_LABEL_SCORES: Record<ClassifiedToneLabel, number> = {
   hostile: 95,
 };
 
+/**
+ * Down-weighted score when the 3B classifier alone outputs "frustrated" while
+ * both deterministic text clues and behavior signals are zero.
+ */
+export const LONE_FRUSTRATED_SCORE = 20;
+
 const TECHNICAL_ACRONYMS = new Set([
   "API",
   "URL",
@@ -185,23 +191,6 @@ const HOSTILITY_PHRASES: readonly string[] = [
   "completely broken",
   "worthless",
   "clueless",
-];
-
-const REJECTION_PHRASES: readonly string[] = [
-  "already tried that",
-  "that didn't work",
-  "that did not work",
-  "still fails",
-  "still failing",
-  "no, that's wrong",
-  "no that's wrong",
-  "wrong approach",
-  "don't do that",
-  "not helpful",
-  "rejected",
-  "didn't fix",
-  "did not fix",
-  "still getting the same",
 ];
 
 const FAILURE_PHRASES: readonly string[] = [
@@ -403,6 +392,8 @@ export interface TurnBehaviorInput {
   message: string;
   previousSignals: BehaviorSignals;
   lastErrorSignature: string | null;
+  /** Authoritative count of explicit Reject decisions from guard_decisions. */
+  rejectedSuggestionsCountOverride?: number;
 }
 
 export interface TurnBehaviorResult {
@@ -430,11 +421,13 @@ export function updateBehaviorSignalsForTurn(
     lastSig = signature;
   }
 
-  const looksLikeRejection = REJECTION_PHRASES.some((phrase) =>
-    lower.includes(phrase)
-  );
-  if (looksLikeRejection) {
-    next.rejected_suggestions_count += 1;
+  // Stage 3: rejected suggestions come strictly from explicit Guard Reject
+  // button decisions recorded in SQLite (not phrase-matching heuristics).
+  if (typeof input.rejectedSuggestionsCountOverride === "number") {
+    next.rejected_suggestions_count = Math.max(
+      0,
+      input.rejectedSuggestionsCountOverride
+    );
   }
 
   const looksLikeFailure =
@@ -450,7 +443,7 @@ export function updateBehaviorSignalsForTurn(
     next.consecutive_failed_attempts = 0;
     next.repeated_same_error_count = 0;
     lastSig = null;
-  } else if (looksLikeFailure || looksLikeRejection) {
+  } else if (looksLikeFailure) {
     next.consecutive_failed_attempts += 1;
   }
 
@@ -488,7 +481,15 @@ export function buildHealthReason(params: {
   }
 
   if (!params.usedFallback && params.toneLabel !== "neutral" && params.toneLabel !== "unknown") {
-    parts.push(`${params.toneLabel} message tone`);
+    if (
+      params.toneLabel === "frustrated" &&
+      params.textClues.score === 0 &&
+      computeBehaviorScore(params.behaviorSignals) === 0
+    ) {
+      parts.push("mild classifier frustration signal (down-weighted)");
+    } else {
+      parts.push(`${params.toneLabel} message tone`);
+    }
   }
 
   if (params.usedFallback) {
@@ -527,6 +528,7 @@ export function computeHealthForTurn(
   input: ComputeHealthTurnInput
 ): ComputeHealthTurnOutput {
   const textClues = analyzeTextClues(input.message);
+  const behaviorScore = computeBehaviorScore(input.behaviorSignals);
   const classifiedLabel: ClassifiedToneLabel | null =
     !input.usedFallback &&
     input.toneLabel &&
@@ -535,6 +537,19 @@ export function computeHealthForTurn(
       : null;
   const effectiveToneLabel: ToneLabel = classifiedLabel ?? "unknown";
 
+  // Pre-Stage-3 fix: down-weight a lone "frustrated" label from the 3B model
+  // when deterministic text clues and session behavior are both zero.
+  const isLoneFrustrated =
+    classifiedLabel === "frustrated" &&
+    textClues.score === 0 &&
+    behaviorScore === 0;
+  const toneClassScore =
+    classifiedLabel === null
+      ? 0
+      : isLoneFrustrated
+        ? LONE_FRUSTRATED_SCORE
+        : TONE_LABEL_SCORES[classifiedLabel];
+
   // When the small-model classifier fails or times out, do not promote text
   // clues to 100% of the tone slot — keep them at the same 30% sub-weight.
   const messageToneScore =
@@ -542,12 +557,11 @@ export function computeHealthForTurn(
       ? round2(clampScore(FALLBACK_TEXT_CLUE_WEIGHT * textClues.score))
       : round2(
           clampScore(
-            TONE_CLASS_SUBWEIGHT * TONE_LABEL_SCORES[classifiedLabel] +
+            TONE_CLASS_SUBWEIGHT * toneClassScore +
               TEXT_CLUE_SUBWEIGHT * textClues.score
           )
         );
 
-  const behaviorScore = computeBehaviorScore(input.behaviorSignals);
   const rawScore = round2(
     clampScore(TONE_WEIGHT * messageToneScore + BEHAVIOR_WEIGHT * behaviorScore)
   );

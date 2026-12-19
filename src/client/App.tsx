@@ -4,10 +4,17 @@ import { useAgentChat } from "@cloudflare/ai-chat/react";
 import {
   HEALTH_DISCLAIMER,
   createEmptyTechnicalState,
+  createIdleCooldownState,
   createInitialHealthSnapshot,
+  type CodeChangeProposal,
   type CooldownAgentState,
+  type CooldownSessionState,
   type EditableTechnicalField,
+  type GuardDecisionRecord,
+  type GuardEvaluation,
+  type HandoffAuditRecord,
   type HealthSnapshot,
+  type PendingConstraintProposal,
   type TechnicalState,
   type TechnicalStatePatch,
 } from "../shared/types";
@@ -119,6 +126,173 @@ function MessageContent({ text }: { text: string }) {
   );
 }
 
+interface GuardToolCardProps {
+  part: Record<string, unknown>;
+  recordedDecision?: GuardDecisionRecord;
+  onDecide: (
+    toolCallId: string,
+    approvalId: string,
+    approved: boolean,
+    reason: string
+  ) => Promise<void>;
+}
+
+function GuardToolCard({
+  part,
+  recordedDecision,
+  onDecide,
+}: GuardToolCardProps) {
+  const [rejectReason, setRejectReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const toolCallId = String(part.toolCallId ?? "");
+  const state = String(part.state ?? "");
+  const input = (part.input ?? {}) as Partial<CodeChangeProposal>;
+  const output = part.output as
+    | { status?: string; guard?: GuardEvaluation }
+    | undefined;
+  const approval = part.approval as
+    | { id?: string; approved?: boolean; reason?: string }
+    | undefined;
+
+  const parsedFlags = useMemo(() => {
+    if (output?.guard?.flags) return output.guard.flags;
+    if (recordedDecision?.flags_json) {
+      try {
+        return JSON.parse(recordedDecision.flags_json) as GuardEvaluation["flags"];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }, [output, recordedDecision]);
+
+  const isAwaitingApproval =
+    state === "approval-requested" && Boolean(approval?.id);
+  const isScanning =
+    state === "input-streaming" || state === "input-available";
+  const outcome =
+    output?.guard?.outcome ??
+    recordedDecision?.outcome ??
+    (isAwaitingApproval ? "needs_approval" : "allow");
+
+  const statusLabel = isAwaitingApproval
+    ? "Approval required"
+    : isScanning && !recordedDecision
+      ? "Scanning…"
+      : state === "output-denied" ||
+          approval?.approved === false ||
+          recordedDecision?.decision === "rejected"
+        ? "Rejected"
+        : approval?.approved === true ||
+            output?.status === "approved" ||
+            recordedDecision?.decision === "approved"
+          ? "Approved"
+          : outcome === "warning"
+            ? "Warning"
+            : "Allowed";
+
+  const statusClass =
+    statusLabel === "Approval required" || statusLabel === "Rejected"
+      ? "high"
+      : statusLabel === "Warning" || statusLabel === "Scanning…"
+        ? "elevated"
+        : "calm";
+
+  const handleClick = async (approved: boolean) => {
+    if (!approval?.id || submitting) return;
+    setSubmitting(true);
+    try {
+      await onDecide(
+        toolCallId,
+        approval.id,
+        approved,
+        approved
+          ? "User approved proposed change."
+          : rejectReason.trim() || "User rejected proposed change."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className={`guard-card ${statusClass}`} data-tool-call-id={toolCallId}>
+      <div className="guard-head">
+        <div className="guard-title-row">
+          <span className="guard-chip">proposeCodeChange</span>
+          <span className="guard-action">
+            {(input.action ?? "edit").toUpperCase()}
+          </span>
+          <code className="guard-path">{input.filePath || "(file)"}</code>
+          {input.newPath && (
+            <code className="guard-path">→ {input.newPath}</code>
+          )}
+        </div>
+        <span className={`band-badge ${statusClass}`}>{statusLabel}</span>
+      </div>
+
+      {input.summary && <p className="guard-summary">{input.summary}</p>}
+
+      {input.command && (
+        <pre className="msg-code-block guard-code">
+          <code>$ {input.command}</code>
+        </pre>
+      )}
+
+      {input.diffOrContent && (
+        <pre className="msg-code-block guard-code">
+          <code>{input.diffOrContent}</code>
+        </pre>
+      )}
+
+      {parsedFlags.length > 0 && (
+        <ul className="guard-flags">
+          {parsedFlags.map((flag, i) => (
+            <li key={i} className={`guard-flag ${flag.severity}`}>
+              <strong>[{flag.severity.toUpperCase()}] {flag.code}:</strong>{" "}
+              {flag.reason}
+              {flag.evidence && (
+                <code className="guard-evidence"> ({flag.evidence})</code>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {isAwaitingApproval && (
+        <div className="guard-controls">
+          <input
+            type="text"
+            className="guard-reason-input"
+            placeholder="Optional reason for rejecting…"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+          />
+          <div className="guard-btn-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={submitting}
+              onClick={() => void handleClick(true)}
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={submitting}
+              onClick={() => void handleClick(false)}
+            >
+              Reject
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface FieldRowProps {
   label: string;
   field: EditableTechnicalField;
@@ -175,6 +349,7 @@ export function App() {
   const [sessionId] = useState<string>(() => getInitialSessionId());
   const [connected, setConnected] = useState<boolean>(false);
   const [panelOpen, setPanelOpen] = useState<boolean>(false);
+  const [cooldownModalOpen, setCooldownModalOpen] = useState<boolean>(false);
   const [composerText, setComposerText] = useState<string>("");
 
   const [generation, setGeneration] = useState<number>(1);
@@ -185,6 +360,23 @@ export function App() {
     createInitialHealthSnapshot(1)
   );
   const [archivesCount, setArchivesCount] = useState<number>(0);
+  const [pendingConstraints, setPendingConstraints] = useState<
+    PendingConstraintProposal[]
+  >([]);
+  const [cooldown, setCooldown] = useState<CooldownSessionState>(() =>
+    createIdleCooldownState()
+  );
+  const [guardDecisions, setGuardDecisions] = useState<GuardDecisionRecord[]>(
+    []
+  );
+  const [handoffAudits, setHandoffAudits] = useState<HandoffAuditRecord[]>([]);
+
+  // Cooldown draft editor state
+  const [handoffGoal, setHandoffGoal] = useState("");
+  const [handoffNextStep, setHandoffNextStep] = useState("");
+  const [handoffTried, setHandoffTried] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [cooldownBusy, setCooldownBusy] = useState(false);
 
   const [draft, setDraft] = useState<FactsDraft>(() =>
     stateToDraft(createEmptyTechnicalState(1))
@@ -206,12 +398,26 @@ export function App() {
     setTechnicalState(incoming);
     setDraft((prev) => {
       const next = stateToDraft(incoming);
-      // Preserve in-progress user edits for any dirty fields.
       for (const field of dirtyRef.current) {
         next[field] = prev[field];
       }
       return next;
     });
+  }, []);
+
+  const syncCooldownFromServer = useCallback((incoming: CooldownSessionState) => {
+    setCooldown(incoming);
+    if (incoming.draft) {
+      setHandoffGoal(incoming.draft.goal);
+      setHandoffNextStep(incoming.draft.next_step);
+      setHandoffTried(incoming.draft.tried_approaches.join("\n"));
+    }
+    if (
+      incoming.status === "waiting_confirmation" ||
+      incoming.status === "blocked"
+    ) {
+      setCooldownModalOpen(true);
+    }
   }, []);
 
   const agent = useAgent<CooldownAgentState>({
@@ -233,10 +439,30 @@ export function App() {
       if (typeof state.archivesCount === "number") {
         setArchivesCount(state.archivesCount);
       }
+      if (Array.isArray(state.pendingConstraints)) {
+        setPendingConstraints(state.pendingConstraints);
+      }
+      if (state.cooldown) {
+        syncCooldownFromServer(state.cooldown);
+      }
+      if (Array.isArray(state.recentGuardDecisions)) {
+        setGuardDecisions(state.recentGuardDecisions);
+      }
+      if (Array.isArray(state.recentHandoffAudits)) {
+        setHandoffAudits(state.recentHandoffAudits);
+      }
     },
   });
 
-  const { messages, sendMessage, status, stop, error, clearError } = useAgentChat({ agent });
+  const {
+    messages,
+    sendMessage,
+    status,
+    stop,
+    error,
+    clearError,
+    addToolApprovalResponse,
+  } = useAgentChat({ agent });
 
   // Hydrate full SQLite dashboard state on connection.
   useEffect(() => {
@@ -249,12 +475,28 @@ export function App() {
           technicalState: TechnicalState;
           health: HealthSnapshot;
           archivesCount: number;
+          pendingConstraints?: PendingConstraintProposal[];
+          cooldown?: CooldownSessionState;
+          recentGuardDecisions?: GuardDecisionRecord[];
+          recentHandoffAudits?: HandoffAuditRecord[];
         };
         if (cancelled || !data) return;
         setGeneration(data.generation);
         applyServerTechnicalState(data.technicalState);
         if (data.health) setHealth(data.health);
         setArchivesCount(data.archivesCount ?? 0);
+        if (Array.isArray(data.pendingConstraints)) {
+          setPendingConstraints(data.pendingConstraints);
+        }
+        if (data.cooldown) {
+          syncCooldownFromServer(data.cooldown);
+        }
+        if (Array.isArray(data.recentGuardDecisions)) {
+          setGuardDecisions(data.recentGuardDecisions);
+        }
+        if (Array.isArray(data.recentHandoffAudits)) {
+          setHandoffAudits(data.recentHandoffAudits);
+        }
       } catch (err) {
         console.error("Failed to fetch dashboard state:", err);
       }
@@ -262,7 +504,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [agent, applyServerTechnicalState, connected]);
+  }, [agent, applyServerTechnicalState, connected, syncCooldownFromServer]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -270,6 +512,127 @@ export function App() {
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [messages, status]);
+
+  const guardDecisionByCallId = useMemo(() => {
+    const map = new Map<string, GuardDecisionRecord>();
+    for (const d of guardDecisions) {
+      map.set(d.tool_call_id, d);
+    }
+    return map;
+  }, [guardDecisions]);
+
+  const handleGuardDecision = useCallback(
+    async (
+      toolCallId: string,
+      approvalId: string,
+      approved: boolean,
+      reason: string
+    ) => {
+      await agent.call("recordGuardApprovalDecision", [
+        toolCallId,
+        approved,
+        reason,
+      ]);
+      addToolApprovalResponse({ id: approvalId, approved, reason });
+    },
+    [addToolApprovalResponse, agent]
+  );
+
+  const handleConfirmConstraint = useCallback(
+    async (id: string) => {
+      const res = (await agent.call("confirmPendingConstraint", [id])) as {
+        technicalState: TechnicalState;
+        pendingConstraints: PendingConstraintProposal[];
+      };
+      if (res?.technicalState) applyServerTechnicalState(res.technicalState);
+      if (Array.isArray(res?.pendingConstraints)) {
+        setPendingConstraints(res.pendingConstraints);
+      }
+      setSaveMessage({ kind: "ok", text: "Constraint confirmed & locked." });
+    },
+    [agent, applyServerTechnicalState]
+  );
+
+  const handleDismissConstraint = useCallback(
+    async (id: string) => {
+      const list = (await agent.call("dismissPendingConstraint", [
+        id,
+      ])) as PendingConstraintProposal[];
+      if (Array.isArray(list)) setPendingConstraints(list);
+    },
+    [agent]
+  );
+
+  const handleStartCooldown = useCallback(async () => {
+    setCooldownBusy(true);
+    setCooldownModalOpen(true);
+    setOverrideReason("");
+    try {
+      const started = (await agent.call(
+        "startCooldown"
+      )) as CooldownSessionState;
+      setCooldown(started);
+    } catch (err) {
+      setCooldown((prev) => ({
+        ...prev,
+        status: "failed",
+        error: err instanceof Error ? err.message : "Failed to start Cooldown.",
+      }));
+    } finally {
+      setCooldownBusy(false);
+    }
+  }, [agent]);
+
+  const handleCooldownRecheck = useCallback(async () => {
+    setCooldownBusy(true);
+    try {
+      await agent.call("submitCooldownDecision", [
+        {
+          action: "recheck",
+          edits: {
+            goal: handoffGoal,
+            next_step: handoffNextStep,
+            tried_approaches: linesToArray(handoffTried),
+          },
+        },
+      ]);
+    } finally {
+      setCooldownBusy(false);
+    }
+  }, [agent, handoffGoal, handoffNextStep, handoffTried]);
+
+  const handleCooldownApply = useCallback(async () => {
+    setCooldownBusy(true);
+    try {
+      await agent.call("submitCooldownDecision", [{ action: "apply" }]);
+    } finally {
+      setCooldownBusy(false);
+    }
+  }, [agent]);
+
+  const handleCooldownOverride = useCallback(async () => {
+    if (!overrideReason.trim()) return;
+    setCooldownBusy(true);
+    try {
+      await agent.call("submitCooldownDecision", [
+        { action: "override", reason: overrideReason.trim() },
+      ]);
+      setOverrideReason("");
+    } finally {
+      setCooldownBusy(false);
+    }
+  }, [agent, overrideReason]);
+
+  const handleCooldownCancel = useCallback(async () => {
+    if (
+      cooldown.workflowId &&
+      (cooldown.status === "waiting_confirmation" ||
+        cooldown.status === "blocked")
+    ) {
+      await agent.call("submitCooldownDecision", [{ action: "cancel" }]);
+    }
+    setCooldownModalOpen(false);
+  }, [agent, cooldown.status, cooldown.workflowId]);
 
   const handleFieldChange = useCallback(
     (field: EditableTechnicalField, value: string) => {
@@ -376,7 +739,9 @@ export function App() {
     try {
       await agent.call("archiveCurrentGeneration");
       const archives = (await agent.call("getArchives")) as unknown[];
-      setArchivesCount(Array.isArray(archives) ? archives.length : archivesCount + 1);
+      setArchivesCount(
+        Array.isArray(archives) ? archives.length : archivesCount + 1
+      );
       setSaveMessage({
         kind: "ok",
         text: `Archived Generation ${generation} transcript to SQLite.`,
@@ -434,7 +799,7 @@ export function App() {
               <span className="gen-pill">Gen {generation}</span>
             </div>
             <div className="brand-sub">
-              Llama 3.3 debugging · Facts separated from chat history
+              Llama 3.3 debugging · Pressure Guard &amp; Cooldown Workflow
             </div>
           </div>
         </div>
@@ -451,6 +816,14 @@ export function App() {
           </span>
           <button
             type="button"
+            className="btn btn-cooldown header-cooldown-btn"
+            onClick={() => void handleStartCooldown()}
+            disabled={cooldownBusy || !connected}
+          >
+            Cooldown
+          </button>
+          <button
+            type="button"
             className="btn header-archive-btn"
             onClick={handleArchiveChat}
             disabled={archiving}
@@ -463,7 +836,11 @@ export function App() {
             onClick={() => setPanelOpen(true)}
             aria-expanded={panelOpen}
           >
-            Session facts ({populatedCount})
+            Facts ({populatedCount}
+            {pendingConstraints.length > 0
+              ? ` · ${pendingConstraints.length}!`
+              : ""}
+            )
           </button>
         </div>
       </header>
@@ -495,9 +872,9 @@ export function App() {
               <div className="empty-state">
                 <h1>Calm, facts-first debugging</h1>
                 <p>
-                  Chat naturally about your bug. Technical facts are extracted
-                  into durable SQLite state separately from conversation tone,
-                  and any edit you make takes permanent precedence over the AI.
+                  Every proposed code change passes through the deterministic
+                  Pressure Guard before applying, and clean-room restarts run
+                  through the verified Cooldown Workflow.
                 </p>
                 <div className="starter-grid">
                   {STARTER_PROMPTS.map((prompt) => (
@@ -514,14 +891,7 @@ export function App() {
               </div>
             ) : (
               messages.map((msg) => {
-                const text = (msg.parts ?? [])
-                  .filter(
-                    (p): p is { type: "text"; text: string } =>
-                      p.type === "text"
-                  )
-                  .map((p) => p.text)
-                  .join("");
-
+                const parts = Array.isArray(msg.parts) ? msg.parts : [];
                 return (
                   <div
                     key={msg.id}
@@ -530,8 +900,33 @@ export function App() {
                     <span className="msg-role">
                       {msg.role === "user" ? "You" : "Cooldown Assistant"}
                     </span>
-                    <div className="msg-bubble">
-                      <MessageContent text={text} />
+                    <div className="msg-stack">
+                      {parts.map((part, idx) => {
+                        const rec = part as unknown as Record<string, unknown>;
+                        if (rec.type === "text" && typeof rec.text === "string") {
+                          if (!rec.text.trim()) return null;
+                          return (
+                            <div key={idx} className="msg-bubble">
+                              <MessageContent text={rec.text} />
+                            </div>
+                          );
+                        }
+                        if (
+                          rec.type === "tool-proposeCodeChange" ||
+                          rec.toolName === "proposeCodeChange"
+                        ) {
+                          const callId = String(rec.toolCallId ?? "");
+                          return (
+                            <GuardToolCard
+                              key={callId || idx}
+                              part={rec}
+                              recordedDecision={guardDecisionByCallId.get(callId)}
+                              onDecide={handleGuardDecision}
+                            />
+                          );
+                        }
+                        return null;
+                      })}
                     </div>
                   </div>
                 );
@@ -604,7 +999,7 @@ export function App() {
           aria-hidden="true"
         />
 
-        {/* Right Side Panel: Health Meter + Session Facts */}
+        {/* Right Side Panel: Health Meter + Pending Constraints + Session Facts + Audits */}
         <aside
           className={`side-panel${panelOpen ? " open" : ""}`}
           aria-label="Session health and technical facts"
@@ -661,6 +1056,9 @@ export function App() {
               <span className="chip">
                 behavior: {Math.round(health.behavior_score)}
               </span>
+              <span className="chip">
+                rejected: {health.behavior_signals.rejected_suggestions_count}
+              </span>
               <span className="chip">turn: {health.turn_index}</span>
               {health.used_fallback && (
                 <span className="chip fallback">fallback used</span>
@@ -669,6 +1067,54 @@ export function App() {
 
             <p className="health-disclaimer">{HEALTH_DISCLAIMER}</p>
           </section>
+
+          {/* Pending Constraints Confirmation Card */}
+          {pendingConstraints.length > 0 && (
+            <section className="card pending-card" aria-label="Pending constraints">
+              <div className="card-head">
+                <h2 className="card-title">Confirm constraints</h2>
+                <span className="card-subtitle">
+                  {pendingConstraints.length} pending
+                </span>
+              </div>
+              <p className="pending-note">
+                Chat text is untrusted — confirm only constraints you actually
+                intend to enforce.
+              </p>
+              {pendingConstraints.map((item) => (
+                <div
+                  key={item.id}
+                  className={`pending-item${item.suspicious ? " suspicious" : ""}`}
+                >
+                  <div className="pending-text">
+                    {item.suspicious && (
+                      <span className="band-badge high">Suspicious</span>
+                    )}{" "}
+                    {item.text}
+                  </div>
+                  {item.suspicious_reason && (
+                    <div className="pending-reason">{item.suspicious_reason}</div>
+                  )}
+                  <div className="pending-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void handleConfirmConstraint(item.id)}
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => void handleDismissConstraint(item.id)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
 
           {/* Session Facts Card */}
           <form className="card" onSubmit={handleSaveFacts}>
@@ -698,7 +1144,7 @@ export function App() {
             />
 
             <FactFieldRow
-              label="Constraints (one per line)"
+              label="Constraints (confirmed, one per line)"
               field="constraints"
               value={draft.constraints}
               locked={lockedSet.has("constraints")}
@@ -738,12 +1184,12 @@ export function App() {
             />
 
             <FactFieldRow
-              label="Relevant code (JSON map)"
+              label="Relevant code snippets (JSON map)"
               field="relevant_code"
               value={draft.relevant_code}
               locked={lockedSet.has("relevant_code")}
               mono
-              placeholder='{"src/auth.ts": "token validation helper"}'
+              placeholder='{"src/auth.ts": "export function refreshToken() { ... }"}'
               onChange={handleFieldChange}
               onUnlock={handleUnlockField}
             />
@@ -768,24 +1214,248 @@ export function App() {
             </div>
           </form>
 
-          {/* Archive Card */}
-          <section className="card" aria-label="Chat archives">
+          {/* Cooldown & Archive Controls */}
+          <section className="card" aria-label="Cooldown and archives">
             <div className="archive-row">
               <span>
                 Archived transcripts: <strong>{archivesCount}</strong>
               </span>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleArchiveChat}
-                disabled={archiving}
-              >
-                {archiving ? "Archiving…" : "Archive Gen " + generation}
-              </button>
+              <div className="btn-inline-group">
+                <button
+                  type="button"
+                  className="btn btn-cooldown"
+                  onClick={() => void handleStartCooldown()}
+                  disabled={cooldownBusy || !connected}
+                >
+                  Start Cooldown
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={handleArchiveChat}
+                  disabled={archiving}
+                >
+                  {archiving ? "…" : "Archive"}
+                </button>
+              </div>
             </div>
+            {(guardDecisions.length > 0 || handoffAudits.length > 0) && (
+              <div className="audit-summary">
+                Guard decisions: <strong>{guardDecisions.length}</strong> ·
+                Handoff audits: <strong>{handoffAudits.length}</strong>
+              </div>
+            )}
           </section>
         </aside>
       </div>
+
+      {/* Cooldown Workflow Review Modal */}
+      {cooldownModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cooldown Handoff Review"
+        >
+          <div className="modal-card">
+            <div className="card-head">
+              <div>
+                <h2 className="modal-title">Cooldown Handoff Review</h2>
+                <div className="card-subtitle">
+                  {cooldown.workflowId
+                    ? `workflow: ${cooldown.workflowId} · attempt ${cooldown.attempt}`
+                    : "Starting workflow…"}
+                </div>
+              </div>
+              <span
+                className={`band-badge ${
+                  cooldown.status === "blocked" || cooldown.status === "failed"
+                    ? "high"
+                    : cooldown.status === "waiting_confirmation" ||
+                        cooldown.status === "applied"
+                      ? "calm"
+                      : "elevated"
+                }`}
+              >
+                {cooldown.status.replace(/_/g, " ")}
+              </span>
+            </div>
+
+            {cooldown.error && (
+              <div className="chat-error-banner">{cooldown.error}</div>
+            )}
+
+            {cooldown.status === "running" && (
+              <p className="modal-note">
+                Snapshotting state, copying strict fields verbatim, writing
+                neutral summary, and running exact + paraphrase checks…
+              </p>
+            )}
+
+            {cooldown.factCheck && (
+              <div
+                className={`fact-check-box ${
+                  cooldown.factCheck.passed ? "passed" : "blocked"
+                }`}
+              >
+                <strong>
+                  Fact check: {cooldown.factCheck.status.replace(/_/g, " ")}
+                </strong>
+                {cooldown.factCheck.mismatches.length === 0 ? (
+                  <p className="modal-note">
+                    All strict fields match verbatim and paraphrase check passed.
+                  </p>
+                ) : (
+                  <ul className="guard-flags">
+                    {cooldown.factCheck.mismatches.map((m, i) => (
+                      <li key={i} className="guard-flag hard">
+                        <strong>
+                          [{m.kind}] {m.field}:
+                        </strong>{" "}
+                        {m.reason}
+                        {m.expected && (
+                          <div className="mismatch-detail">
+                            Expected: <code>{m.expected}</code>
+                          </div>
+                        )}
+                        {m.actual && (
+                          <div className="mismatch-detail">
+                            Got: <code>{m.actual}</code>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {cooldown.strictFields && (
+              <div className="strict-box">
+                <div className="field-label">
+                  Strict snapshot fields (copied verbatim, read-only)
+                </div>
+                <pre className="msg-code-block guard-code">
+                  <code>
+                    {JSON.stringify(cooldown.strictFields, null, 2)}
+                  </code>
+                </pre>
+              </div>
+            )}
+
+            {(cooldown.status === "waiting_confirmation" ||
+              cooldown.status === "blocked") && (
+              <>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="cd-goal">
+                    Neutral goal (LLM-written, editable)
+                  </label>
+                  <textarea
+                    id="cd-goal"
+                    className="fact-textarea"
+                    value={handoffGoal}
+                    onChange={(e) => setHandoffGoal(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="cd-next">
+                    Next step (LLM-written, editable)
+                  </label>
+                  <textarea
+                    id="cd-next"
+                    className="fact-textarea"
+                    value={handoffNextStep}
+                    onChange={(e) => setHandoffNextStep(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="cd-tried">
+                    Tried approaches summary (one per line)
+                  </label>
+                  <textarea
+                    id="cd-tried"
+                    className="fact-textarea"
+                    value={handoffTried}
+                    onChange={(e) => setHandoffTried(e.target.value)}
+                  />
+                </div>
+
+                {cooldown.status === "blocked" && (
+                  <div className="override-box">
+                    <label className="field-label" htmlFor="cd-override">
+                      Audited manual override reason (required to bypass block)
+                    </label>
+                    <input
+                      id="cd-override"
+                      type="text"
+                      className="guard-reason-input"
+                      placeholder="Explain why restarting despite block is safe…"
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => void handleCooldownCancel()}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={cooldownBusy}
+                    onClick={() => void handleCooldownRecheck()}
+                  >
+                    Re-check facts
+                  </button>
+                  {cooldown.status === "blocked" ? (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={cooldownBusy || !overrideReason.trim()}
+                      onClick={() => void handleCooldownOverride()}
+                    >
+                      Manual override &amp; restart
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={cooldownBusy || !cooldown.factCheck?.passed}
+                      onClick={() => void handleCooldownApply()}
+                    >
+                      Confirm &amp; restart
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+
+            {(cooldown.status === "applied" ||
+              cooldown.status === "cancelled" ||
+              cooldown.status === "failed") && (
+              <div className="modal-actions">
+                <span className="status-note ok">
+                  {cooldown.status === "applied"
+                    ? `Clean restart applied — now on Generation ${generation}.`
+                    : `Workflow ${cooldown.status}.`}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setCooldownModalOpen(false)}
+                >
+                  Done
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

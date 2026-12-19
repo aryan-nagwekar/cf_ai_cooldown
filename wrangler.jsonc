@@ -20,6 +20,13 @@
       }
     ]
   },
+  "workflows": [
+    {
+      "name": "cooldown-workflow",
+      "binding": "COOLDOWN_WORKFLOW",
+      "class_name": "CooldownWorkflow"
+    }
+  ],
   "migrations": [
     {
       "tag": "v1",

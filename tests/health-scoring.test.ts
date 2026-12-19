@@ -134,29 +134,60 @@ describe("health-scoring", () => {
     expect(snapshot.reason).toContain("failed attempts");
   });
 
-  it("tracks repeated same error, rejected suggestions, and resets on pass", () => {
+  it("down-weights a lone 'frustrated' classifier label when text clues and behavior are both zero", () => {
+    const { snapshot } = computeHealthForTurn({
+      generation: 1,
+      turnIndex: 1,
+      message: "Can you explain how refreshToken handles missing config?",
+      toneLabel: "frustrated",
+      usedFallback: false,
+      behaviorSignals: createEmptyBehaviorSignals(),
+      previousSmoothedScore: null,
+    });
+
+    // tone = 0.7 * 20 = 14 -> raw = 0.45 * 14 = 6.3
+    expect(snapshot.raw_score).toBe(6.3);
+    expect(snapshot.band).toBe("calm");
+    expect(snapshot.reason.toLowerCase()).toContain("down-weighted");
+  });
+
+  it("tracks repeated same error, uses explicit guard rejection count (no phrase heuristic), and resets on pass", () => {
     const t1 = updateBehaviorSignalsForTurn({
       message: "TypeError: Cannot read properties of undefined (reading 'id')",
       previousSignals: createEmptyBehaviorSignals(),
       lastErrorSignature: null,
+      rejectedSuggestionsCountOverride: 0,
     });
     expect(t1.signals.consecutive_failed_attempts).toBe(1);
     expect(t1.signals.repeated_same_error_count).toBe(0);
+    expect(t1.signals.rejected_suggestions_count).toBe(0);
 
+    // Phrase "already tried that and it didn't work" must NOT increment count on its own.
     const t2 = updateBehaviorSignalsForTurn({
       message:
         "Still getting TypeError: Cannot read properties of undefined (reading 'id') — already tried that and it didn't work!",
       previousSignals: t1.signals,
       lastErrorSignature: t1.errorSignature,
+      rejectedSuggestionsCountOverride: 0,
     });
     expect(t2.signals.consecutive_failed_attempts).toBe(2);
     expect(t2.signals.repeated_same_error_count).toBe(1);
-    expect(t2.signals.rejected_suggestions_count).toBe(1);
+    expect(t2.signals.rejected_suggestions_count).toBe(0);
+
+    // Explicit guard Reject click override updates count authoritatively.
+    const t2WithReject = updateBehaviorSignalsForTurn({
+      message: "Please try another fix.",
+      previousSignals: t2.signals,
+      lastErrorSignature: t2.errorSignature,
+      rejectedSuggestionsCountOverride: 2,
+    });
+    expect(t2WithReject.signals.rejected_suggestions_count).toBe(2);
 
     const t3 = updateBehaviorSignalsForTurn({
       message: "That worked! All tests pass now.",
-      previousSignals: t2.signals,
-      lastErrorSignature: t2.errorSignature,
+      previousSignals: t2WithReject.signals,
+      lastErrorSignature: t2WithReject.errorSignature,
+      rejectedSuggestionsCountOverride: 2,
     });
     expect(t3.signals.consecutive_failed_attempts).toBe(0);
     expect(t3.signals.repeated_same_error_count).toBe(0);
