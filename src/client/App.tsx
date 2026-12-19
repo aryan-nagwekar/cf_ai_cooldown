@@ -236,7 +236,7 @@ export function App() {
     },
   });
 
-  const { messages, sendMessage, status, stop } = useAgentChat({ agent });
+  const { messages, sendMessage, status, stop, error, clearError } = useAgentChat({ agent });
 
   // Hydrate full SQLite dashboard state on connection.
   useEffect(() => {
@@ -541,6 +541,22 @@ export function App() {
             {isBusy && (
               <div className="streaming-note" role="status">
                 Thinking with Llama 3.3…
+              </div>
+            )}
+
+            {error && (
+              <div className="chat-error-banner" role="alert">
+                <div className="chat-error-text">
+                  <strong>Assistant error:</strong>{" "}
+                  {error.message || "Unable to complete response."}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => clearError?.()}
+                >
+                  Dismiss
+                </button>
               </div>
             )}
           </div>
