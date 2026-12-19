@@ -221,7 +221,7 @@ function MessageContent({ text }: { text: string }) {
           <React.Fragment key={idx}>
             {lines.map((line, lIdx) => {
               const isFailLine =
-                /(?:^|\s)(?:FAIL|AssertionError|TypeError:|ReferenceError:|SyntaxError:|Error:|Expected .+ got )/i.test(
+                /^\s*(?:FAIL(?:\s|:|·|-)|AssertionError\b|TypeError:|ReferenceError:|SyntaxError:|Error:|Expected .+ got )/i.test(
                   line
                 ) && line.trim().length <= 180;
               if (isFailLine && !line.trim().startsWith("`")) {
