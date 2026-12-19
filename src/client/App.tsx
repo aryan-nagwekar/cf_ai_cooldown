@@ -41,6 +41,14 @@ function getInitialSessionId(): string {
   return created;
 }
 
+function formatClock(date = new Date()): string {
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 interface FactsDraft {
   goal: string;
   failing_tests: string;
@@ -71,7 +79,110 @@ function linesToArray(text: string): string[] {
 }
 
 /**
- * Lightweight safe renderer for fenced code blocks and inline code spans.
+ * Analog semicircle pressure gauge (ice blue → amber → hot red).
+ * Pure SVG + CSS needle rotation (smoothly animated, respects prefers-reduced-motion).
+ */
+function PressureGauge({ score, mini }: { score: number; mini?: boolean }) {
+  const clamped = Math.max(0, Math.min(100, score));
+  // -90deg (far left = 0) to +90deg (far right = 100)
+  const angle = -90 + (clamped / 100) * 180;
+
+  return (
+    <svg
+      className={mini ? "mobile-dial-mini" : "dial-svg"}
+      viewBox="0 0 240 132"
+      role="img"
+      aria-label={`Analog pressure gauge at ${Math.round(clamped)} out of 100`}
+    >
+      {/* Dial housing backplate */}
+      <path
+        d="M 22 118 A 98 98 0 0 1 218 118"
+        fill="#FFFFFF"
+        stroke="#16181C"
+        strokeWidth="3"
+      />
+      {/* Ice Blue calm arc (0–35%) */}
+      <path
+        d="M 30 118 A 90 90 0 0 1 79.1 37.8"
+        fill="none"
+        stroke="#7FD4F5"
+        strokeWidth="16"
+      />
+      {/* Amber elevated arc (35–65%) */}
+      <path
+        d="M 79.1 37.8 A 90 90 0 0 1 160.9 37.8"
+        fill="none"
+        stroke="#FFB020"
+        strokeWidth="16"
+      />
+      {/* Hot Red high arc (65–100%) */}
+      <path
+        d="M 160.9 37.8 A 90 90 0 0 1 210 118"
+        fill="none"
+        stroke="#FF3B2F"
+        strokeWidth="16"
+      />
+      {/* Inner crisp border */}
+      <path
+        d="M 38 118 A 82 82 0 0 1 202 118"
+        fill="none"
+        stroke="#16181C"
+        strokeWidth="1.5"
+      />
+      {!mini && (
+        <>
+          <text x="34" y="109" fontSize="9" fontWeight="700" fill="#16181C">
+            0
+          </text>
+          <text x="74" y="54" fontSize="9" fontWeight="700" fill="#16181C">
+            35
+          </text>
+          <text x="155" y="54" fontSize="9" fontWeight="700" fill="#16181C">
+            65
+          </text>
+          <text x="191" y="109" fontSize="9" fontWeight="700" fill="#16181C">
+            100
+          </text>
+        </>
+      )}
+      {/* Sweeping needle */}
+      <g
+        className="dial-needle"
+        style={{ transform: `rotate(${angle}deg)` }}
+      >
+        <polygon points="116,118 124,118 120,26" fill="#16181C" />
+        <polygon points="118.5,118 121.5,118 120,34" fill="#FF3B2F" />
+      </g>
+      {/* Pivot cap */}
+      <circle
+        cx="120"
+        cy="118"
+        r="10"
+        fill="#16181C"
+        stroke="#F4F1EA"
+        strokeWidth="2.5"
+      />
+      <circle cx="120" cy="118" r="3" fill="#8CF5C5" />
+    </svg>
+  );
+}
+
+function VentIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * Renders logbook message content with inset mono code blocks and hot-red FAIL tags.
  */
 function MessageContent({ text }: { text: string }) {
   const blocks = useMemo(() => {
@@ -82,10 +193,7 @@ function MessageContent({ text }: { text: string }) {
 
     while ((match = fenceRegex.exec(text)) !== null) {
       if (match.index > lastIndex) {
-        segments.push({
-          kind: "text",
-          value: text.slice(lastIndex, match.index),
-        });
+        segments.push({ kind: "text", value: text.slice(lastIndex, match.index) });
       }
       segments.push({ kind: "code", value: match[1] });
       lastIndex = match.index + match[0].length;
@@ -102,23 +210,46 @@ function MessageContent({ text }: { text: string }) {
       {blocks.map((block, idx) => {
         if (block.kind === "code") {
           return (
-            <pre key={idx} className="msg-code-block">
+            <pre key={idx} className="inset-code">
               <code>{block.value}</code>
             </pre>
           );
         }
-        const parts = block.value.split(/(`[^`]+`)/g);
+
+        const lines = block.value.split("\n");
         return (
           <React.Fragment key={idx}>
-            {parts.map((part, pIdx) =>
-              part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
-                <code key={pIdx} className="msg-inline-code">
-                  {part.slice(1, -1)}
-                </code>
-              ) : (
-                <React.Fragment key={pIdx}>{part}</React.Fragment>
-              )
-            )}
+            {lines.map((line, lIdx) => {
+              const isFailLine =
+                /(?:^|\s)(?:FAIL|AssertionError|TypeError:|ReferenceError:|SyntaxError:|Error:|Expected .+ got )/i.test(
+                  line
+                ) && line.trim().length <= 180;
+              if (isFailLine && !line.trim().startsWith("`")) {
+                return (
+                  <React.Fragment key={lIdx}>
+                    <span className="fail-badge">
+                      FAIL · {line.trim().replace(/^FAIL\s*[:·-]?\s*/i, "")}
+                    </span>
+                    {lIdx < lines.length - 1 ? "\n" : null}
+                  </React.Fragment>
+                );
+              }
+              const parts = line.split(/(`[^`]+`)/g);
+              return (
+                <React.Fragment key={lIdx}>
+                  {parts.map((part, pIdx) =>
+                    part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
+                      <code key={pIdx} className="inline-code">
+                        {part.slice(1, -1)}
+                      </code>
+                    ) : (
+                      <React.Fragment key={pIdx}>{part}</React.Fragment>
+                    )
+                  )}
+                  {lIdx < lines.length - 1 ? "\n" : null}
+                </React.Fragment>
+              );
+            })}
           </React.Fragment>
         );
       })}
@@ -137,7 +268,7 @@ interface GuardToolCardProps {
   ) => Promise<void>;
 }
 
-function GuardToolCard({
+function GuardSafetyTag({
   part,
   recordedDecision,
   onDecide,
@@ -177,27 +308,32 @@ function GuardToolCard({
     (isAwaitingApproval ? "needs_approval" : "allow");
 
   const statusLabel = isAwaitingApproval
-    ? "Approval required"
+    ? "HOLD · APPROVAL REQUIRED"
     : isScanning && !recordedDecision
-      ? "Scanning…"
+      ? "SCANNING…"
       : state === "output-denied" ||
           approval?.approved === false ||
           recordedDecision?.decision === "rejected"
-        ? "Rejected"
+        ? "REJECTED"
         : approval?.approved === true ||
             output?.status === "approved" ||
             recordedDecision?.decision === "approved"
-          ? "Approved"
+          ? "APPROVED"
           : outcome === "warning"
-            ? "Warning"
-            : "Allowed";
+            ? "WARNING"
+            : "ALLOWED";
 
   const statusClass =
-    statusLabel === "Approval required" || statusLabel === "Rejected"
+    statusLabel.startsWith("HOLD") || statusLabel === "REJECTED"
       ? "high"
-      : statusLabel === "Warning" || statusLabel === "Scanning…"
+      : statusLabel === "WARNING" || statusLabel === "SCANNING…"
         ? "elevated"
         : "calm";
+
+  const actionTag =
+    input.action === "delete"
+      ? "TEST FILE DELETE"
+      : (input.action ?? "edit").toUpperCase();
 
   const handleClick = async (approved: boolean) => {
     if (!approval?.id || submitting) return;
@@ -217,74 +353,72 @@ function GuardToolCard({
   };
 
   return (
-    <div className={`guard-card ${statusClass}`} data-tool-call-id={toolCallId}>
-      <div className="guard-head">
-        <div className="guard-title-row">
-          <span className="guard-chip">proposeCodeChange</span>
-          <span className="guard-action">
-            {(input.action ?? "edit").toUpperCase()}
+    <div className={`safety-tag ${statusClass}`} data-tool-call-id={toolCallId}>
+      <div className="safety-tag-header">
+        <div className="safety-tag-title">
+          <span className="eyelet" aria-hidden="true" />
+          <span>
+            {statusLabel} / {actionTag}
           </span>
-          <code className="guard-path">{input.filePath || "(file)"}</code>
+          <code className="tag-path">{input.filePath || "(file)"}</code>
           {input.newPath && (
-            <code className="guard-path">→ {input.newPath}</code>
+            <code className="tag-path">→ {input.newPath}</code>
           )}
         </div>
-        <span className={`band-badge ${statusClass}`}>{statusLabel}</span>
+        <span className={`band-stamp ${statusClass}`}>{statusLabel}</span>
       </div>
 
-      {input.summary && <p className="guard-summary">{input.summary}</p>}
+      {input.summary && <p className="tag-summary">{input.summary}</p>}
 
       {input.command && (
-        <pre className="msg-code-block guard-code">
+        <pre className="inset-code">
           <code>$ {input.command}</code>
         </pre>
       )}
 
       {input.diffOrContent && (
-        <pre className="msg-code-block guard-code">
+        <pre className="inset-code">
           <code>{input.diffOrContent}</code>
         </pre>
       )}
 
       {parsedFlags.length > 0 && (
-        <ul className="guard-flags">
+        <ul className="tag-flags">
           {parsedFlags.map((flag, i) => (
-            <li key={i} className={`guard-flag ${flag.severity}`}>
-              <strong>[{flag.severity.toUpperCase()}] {flag.code}:</strong>{" "}
-              {flag.reason}
-              {flag.evidence && (
-                <code className="guard-evidence"> ({flag.evidence})</code>
-              )}
+            <li key={i} className={`tag-flag ${flag.severity}`}>
+              [{flag.severity.toUpperCase()}] {flag.code}: {flag.reason}
+              {flag.evidence ? ` (${flag.evidence})` : ""}
             </li>
           ))}
         </ul>
       )}
 
       {isAwaitingApproval && (
-        <div className="guard-controls">
+        <div className="tag-controls">
           <input
             type="text"
-            className="guard-reason-input"
-            placeholder="Optional reason for rejecting…"
+            className="tag-input"
+            placeholder="Optional rejection note…"
+            aria-label="Optional rejection note"
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
           />
-          <div className="guard-btn-row">
+          <div className="tag-btn-row">
             <button
               type="button"
-              className="btn btn-primary"
-              disabled={submitting}
-              onClick={() => void handleClick(true)}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
+              className="btn btn-hot"
               disabled={submitting}
               onClick={() => void handleClick(false)}
             >
               Reject
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={submitting}
+              onClick={() => void handleClick(true)}
+            >
+              Approve
             </button>
           </div>
         </div>
@@ -298,45 +432,46 @@ interface FieldRowProps {
   field: EditableTechnicalField;
   value: string;
   locked: boolean;
-  mono?: boolean;
+  monoTall?: boolean;
   placeholder: string;
   onChange: (field: EditableTechnicalField, value: string) => void;
   onUnlock: (field: EditableTechnicalField) => void;
 }
 
-function FactFieldRow({
+function SpecRow({
   label,
   field,
   value,
   locked,
-  mono,
+  monoTall,
   placeholder,
   onChange,
   onUnlock,
-}: FieldRowProps) {
+  children,
+}: FieldRowProps & { children?: React.ReactNode }) {
   return (
-    <div className="field-group">
-      <div className="field-label-row">
-        <label className="field-label" htmlFor={`fact-${field}`}>
+    <div className="spec-row">
+      <div className="spec-row-head">
+        <label className="spec-label" htmlFor={`fact-${field}`}>
           {label}
         </label>
         {locked && (
           <span className="lock-wrap">
-            <span className="lock-badge">User locked</span>
+            <span className="locked-tag">LOCKED</span>
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => onUnlock(field)}
-              title="Allow model extraction to update this field again"
             >
               Unlock
             </button>
           </span>
         )}
       </div>
+      {children}
       <textarea
         id={`fact-${field}`}
-        className={`fact-textarea${mono ? " mono" : ""}`}
+        className={`spec-textarea${monoTall ? " mono-tall" : ""}`}
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(field, e.target.value)}
@@ -351,6 +486,7 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState<boolean>(false);
   const [cooldownModalOpen, setCooldownModalOpen] = useState<boolean>(false);
   const [composerText, setComposerText] = useState<string>("");
+  const [timestamps] = useState<Map<string, string>>(() => new Map());
 
   const [generation, setGeneration] = useState<number>(1);
   const [technicalState, setTechnicalState] = useState<TechnicalState>(() =>
@@ -371,7 +507,6 @@ export function App() {
   );
   const [handoffAudits, setHandoffAudits] = useState<HandoffAuditRecord[]>([]);
 
-  // Cooldown draft editor state
   const [handoffGoal, setHandoffGoal] = useState("");
   const [handoffNextStep, setHandoffNextStep] = useState("");
   const [handoffTried, setHandoffTried] = useState("");
@@ -427,24 +562,16 @@ export function App() {
     onClose: () => setConnected(false),
     onStateUpdate: (state) => {
       if (!state) return;
-      if (typeof state.generation === "number") {
-        setGeneration(state.generation);
-      }
-      if (state.technicalState) {
-        applyServerTechnicalState(state.technicalState);
-      }
-      if (state.health) {
-        setHealth(state.health);
-      }
+      if (typeof state.generation === "number") setGeneration(state.generation);
+      if (state.technicalState) applyServerTechnicalState(state.technicalState);
+      if (state.health) setHealth(state.health);
       if (typeof state.archivesCount === "number") {
         setArchivesCount(state.archivesCount);
       }
       if (Array.isArray(state.pendingConstraints)) {
         setPendingConstraints(state.pendingConstraints);
       }
-      if (state.cooldown) {
-        syncCooldownFromServer(state.cooldown);
-      }
+      if (state.cooldown) syncCooldownFromServer(state.cooldown);
       if (Array.isArray(state.recentGuardDecisions)) {
         setGuardDecisions(state.recentGuardDecisions);
       }
@@ -464,7 +591,6 @@ export function App() {
     addToolApprovalResponse,
   } = useAgentChat({ agent });
 
-  // Hydrate full SQLite dashboard state on connection.
   useEffect(() => {
     if (!connected) return;
     let cancelled = false;
@@ -488,9 +614,7 @@ export function App() {
         if (Array.isArray(data.pendingConstraints)) {
           setPendingConstraints(data.pendingConstraints);
         }
-        if (data.cooldown) {
-          syncCooldownFromServer(data.cooldown);
-        }
+        if (data.cooldown) syncCooldownFromServer(data.cooldown);
         if (Array.isArray(data.recentGuardDecisions)) {
           setGuardDecisions(data.recentGuardDecisions);
         }
@@ -515,9 +639,7 @@ export function App() {
 
   const guardDecisionByCallId = useMemo(() => {
     const map = new Map<string, GuardDecisionRecord>();
-    for (const d of guardDecisions) {
-      map.set(d.tool_call_id, d);
-    }
+    for (const d of guardDecisions) map.set(d.tool_call_id, d);
     return map;
   }, [guardDecisions]);
 
@@ -548,7 +670,7 @@ export function App() {
       if (Array.isArray(res?.pendingConstraints)) {
         setPendingConstraints(res.pendingConstraints);
       }
-      setSaveMessage({ kind: "ok", text: "Constraint confirmed & locked." });
+      setSaveMessage({ kind: "ok", text: "Constraint locked." });
     },
     [agent, applyServerTechnicalState]
   );
@@ -673,16 +795,13 @@ export function App() {
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
             setSaveMessage({
               kind: "error",
-              text: "Relevant code must be a JSON object map.",
+              text: "Must be a JSON object map.",
             });
             return;
           }
           patch.relevant_code = parsed as Record<string, string>;
         } catch {
-          setSaveMessage({
-            kind: "error",
-            text: "Relevant code must be valid JSON.",
-          });
+          setSaveMessage({ kind: "error", text: "Invalid JSON." });
           return;
         }
       }
@@ -697,14 +816,11 @@ export function App() {
         dirtyRef.current = new Set();
         setTechnicalState(updated);
         setDraft(stateToDraft(updated));
-        setSaveMessage({
-          kind: "ok",
-          text: "Saved & locked against model overwrites.",
-        });
+        setSaveMessage({ kind: "ok", text: "Saved & locked." });
       } catch (err) {
         setSaveMessage({
           kind: "error",
-          text: err instanceof Error ? err.message : "Failed to save facts.",
+          text: err instanceof Error ? err.message : "Save failed.",
         });
       } finally {
         setSavingFacts(false);
@@ -715,21 +831,11 @@ export function App() {
 
   const handleUnlockField = useCallback(
     async (field: EditableTechnicalField) => {
-      try {
-        const updated = (await agent.call("unlockTechnicalField", [
-          field,
-        ])) as TechnicalState;
-        setTechnicalState(updated);
-        setSaveMessage({
-          kind: "ok",
-          text: `Unlocked "${field}".`,
-        });
-      } catch (err) {
-        setSaveMessage({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Unlock failed.",
-        });
-      }
+      const updated = (await agent.call("unlockTechnicalField", [
+        field,
+      ])) as TechnicalState;
+      setTechnicalState(updated);
+      setSaveMessage({ kind: "ok", text: `Unlocked ${field}.` });
     },
     [agent]
   );
@@ -744,12 +850,7 @@ export function App() {
       );
       setSaveMessage({
         kind: "ok",
-        text: `Archived Generation ${generation} transcript to SQLite.`,
-      });
-    } catch (err) {
-      setSaveMessage({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Archive failed.",
+        text: `Archived Gen ${generation}.`,
       });
     } finally {
       setArchiving(false);
@@ -786,127 +887,170 @@ export function App() {
 
   const isBusy = status === "streaming" || status === "submitted";
 
+  const stepLine =
+    cooldown.status === "running"
+      ? "SNAPSHOT ✓ · COPY FACTS … · FACT CHECK …"
+      : cooldown.status === "waiting_confirmation"
+        ? "SNAPSHOT ✓ · COPY FACTS ✓ · FACT CHECK ✓"
+        : cooldown.status === "blocked"
+          ? `SNAPSHOT ✓ · COPY FACTS ✓ · FACT CHECK ⚠ ${cooldown.factCheck?.mismatches[0]?.field ?? "BLOCKED"}`
+          : cooldown.status === "applied"
+            ? "SNAPSHOT ✓ · COPY FACTS ✓ · FACT CHECK ✓ · VENTED ✓"
+            : `WORKFLOW · ${cooldown.status.toUpperCase()}`;
+
   return (
-    <div className="app-shell">
-      <header className="top-bar">
-        <div className="brand-group">
-          <div className="brand-mark" aria-hidden="true">
-            cd
-          </div>
-          <div className="brand-titles">
-            <div className="brand-name">
-              cf_ai_cooldown
-              <span className="gen-pill">Gen {generation}</span>
-            </div>
-            <div className="brand-sub">
-              Llama 3.3 debugging · Pressure Guard &amp; Cooldown Workflow
-            </div>
-          </div>
-        </div>
-
-        <div className="header-actions">
-          <span className="conn-badge" title={`Session: ${sessionId}`}>
-            <span
-              className={`conn-dot ${connected ? "online" : "offline"}`}
-              aria-hidden="true"
-            />
-            <span className="conn-label">
-              {connected ? "Connected" : "Connecting"}
-            </span>
-          </span>
-          <button
-            type="button"
-            className="btn btn-cooldown header-cooldown-btn"
-            onClick={() => void handleStartCooldown()}
-            disabled={cooldownBusy || !connected}
-          >
-            Cooldown
-          </button>
-          <button
-            type="button"
-            className="btn header-archive-btn"
-            onClick={handleArchiveChat}
-            disabled={archiving}
-          >
-            {archiving ? "Archiving…" : "Archive"}
-          </button>
-          <button
-            type="button"
-            className="btn mobile-facts-toggle"
-            onClick={() => setPanelOpen(true)}
-            aria-expanded={panelOpen}
-          >
-            Facts ({populatedCount}
-            {pendingConstraints.length > 0
-              ? ` · ${pendingConstraints.length}!`
-              : ""}
-            )
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile always-visible compact Health Meter */}
-      <div className="mobile-health-strip" role="status" aria-live="polite">
-        <div className="mobile-health-row">
-          <div className="mobile-health-left">
-            <span className="mobile-score">{health.score}</span>
-            <span className={`band-badge ${health.band}`}>{health.band}</span>
-            <span className="mobile-reason">{health.reason}</span>
-          </div>
-          {health.used_fallback && <span className="chip fallback">Fallback</span>}
-        </div>
-        <div className="meter-track">
-          <div
-            className={`meter-fill ${health.band}`}
-            style={{ width: `${Math.min(100, Math.max(0, health.score))}%` }}
-          />
-        </div>
-        <span className="mobile-health-disclaimer">{HEALTH_DISCLAIMER}</span>
-      </div>
-
-      <div className="workspace">
-        {/* Chat Column */}
-        <main className="chat-pane">
-          <div className="messages-scroll" ref={scrollRef}>
-            {messages.length === 0 ? (
-              <div className="empty-state">
-                <h1>Calm, facts-first debugging</h1>
-                <p>
-                  Every proposed code change passes through the deterministic
-                  Pressure Guard before applying, and clean-room restarts run
-                  through the verified Cooldown Workflow.
-                </p>
-                <div className="starter-grid">
-                  {STARTER_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className="btn starter-btn"
-                      onClick={() => setComposerText(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+    <div className="app-shell" data-band={health.band}>
+      <div className="device-frame">
+        {/* Top Bezel */}
+        <header className="top-bezel">
+          <div className="brand-plate">
+            <span className="screw" aria-hidden="true" />
+            <div>
+              <h1 className="brand-title">
+                COOLDOWN
+                <span className="caption-pill">GEN {generation}</span>
+              </h1>
+              <div className="brand-meta">
+                PANEL / LLAMA 3.3 / PRESSURE GUARD / SQLITE DO
               </div>
-            ) : (
-              messages.map((msg) => {
-                const parts = Array.isArray(msg.parts) ? msg.parts : [];
-                return (
-                  <div
-                    key={msg.id}
-                    className={`msg-row ${msg.role === "user" ? "user" : "assistant"}`}
-                  >
-                    <span className="msg-role">
-                      {msg.role === "user" ? "You" : "Cooldown Assistant"}
-                    </span>
-                    <div className="msg-stack">
+            </div>
+          </div>
+
+          <div className="bezel-controls">
+            <span className="caption-pill" title={`Session: ${sessionId}`}>
+              <span
+                className={`conn-dot ${connected ? "online" : "offline"}`}
+                aria-hidden="true"
+              />
+              <span className="conn-label">
+                {connected ? "ONLINE" : "LINKING"}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-dark header-cooldown-btn"
+              onClick={() => void handleStartCooldown()}
+              disabled={cooldownBusy || !connected}
+            >
+              Cooldown
+            </button>
+            <button
+              type="button"
+              className="btn header-archive-btn"
+              onClick={handleArchiveChat}
+              disabled={archiving}
+            >
+              {archiving ? "Saving…" : "Archive"}
+            </button>
+            <button
+              type="button"
+              className="btn mobile-facts-btn"
+              onClick={() => setPanelOpen(true)}
+              aria-expanded={panelOpen}
+            >
+              Specs ({populatedCount}
+              {pendingConstraints.length > 0
+                ? ` · ${pendingConstraints.length}!`
+                : ""}
+              )
+            </button>
+            <span className="screw" aria-hidden="true" />
+          </div>
+        </header>
+
+        {/* Hazard-stripe Error Banner */}
+        {error && (
+          <div className="hazard-banner" role="alert">
+            <div className="hazard-inner">
+              <strong>Fault /</strong>
+              {error.message || "Unable to complete response."}
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => clearError?.()}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Compact Gauge Strip */}
+        <div className="mobile-gauge-strip" role="status" aria-live="polite">
+          <div className="mobile-gauge-row">
+            <div className="mobile-gauge-left">
+              <PressureGauge score={health.score} mini />
+              <span className="mobile-readout">
+                {health.score}/100 · {health.band.toUpperCase()}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-dark"
+              style={{ minHeight: 32, padding: "4px 9px", fontSize: 10 }}
+              onClick={() => void handleStartCooldown()}
+              disabled={cooldownBusy || !connected}
+            >
+              Cooldown
+            </button>
+          </div>
+          <span className="disclaimer-line">{HEALTH_DISCLAIMER}</span>
+        </div>
+
+        {/* Main Workspace */}
+        <div className="panel-grid">
+          {/* Engineer's Logbook */}
+          <main className="logbook-pane">
+            <div className="logbook-scroll" ref={scrollRef}>
+              {messages.length === 0 ? (
+                <div className="empty-log">
+                  <span className="caption-pill">LOGBOOK / READY</span>
+                  <h2>Cool the session before you cut corners</h2>
+                  <p>
+                    Every turn is logged on grid paper, facts are extracted into
+                    the clipped spec sheet separately from conversation pressure,
+                    and every code change passes the deterministic Pressure
+                    Guard first.
+                  </p>
+                  <div className="starter-list">
+                    {STARTER_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        className="btn starter-item"
+                        onClick={() => setComposerText(prompt)}
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                messages.map((msg) => {
+                  if (!timestamps.has(msg.id)) {
+                    timestamps.set(msg.id, formatClock());
+                  }
+                  const stamp = timestamps.get(msg.id) ?? "";
+                  const parts = Array.isArray(msg.parts) ? msg.parts : [];
+                  return (
+                    <article
+                      key={msg.id}
+                      className={`log-entry ${msg.role === "user" ? "user" : "assistant"}`}
+                    >
+                      <div className="log-header">
+                        <span
+                          className={`log-tag ${msg.role === "user" ? "user" : "assistant"}`}
+                        >
+                          {msg.role === "user" ? "YOU" : "AGENT"}
+                        </span>
+                        <span className="log-time">{stamp}</span>
+                      </div>
                       {parts.map((part, idx) => {
                         const rec = part as unknown as Record<string, unknown>;
                         if (rec.type === "text" && typeof rec.text === "string") {
                           if (!rec.text.trim()) return null;
                           return (
-                            <div key={idx} className="msg-bubble">
+                            <div key={idx} className="log-body">
                               <MessageContent text={rec.text} />
                             </div>
                           );
@@ -917,7 +1061,7 @@ export function App() {
                         ) {
                           const callId = String(rec.toolCallId ?? "");
                           return (
-                            <GuardToolCard
+                            <GuardSafetyTag
                               key={callId || idx}
                               part={rec}
                               recordedDecision={guardDecisionByCallId.get(callId)}
@@ -927,329 +1071,337 @@ export function App() {
                         }
                         return null;
                       })}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-
-            {isBusy && (
-              <div className="streaming-note" role="status">
-                Thinking with Llama 3.3…
-              </div>
-            )}
-
-            {error && (
-              <div className="chat-error-banner" role="alert">
-                <div className="chat-error-text">
-                  <strong>Assistant error:</strong>{" "}
-                  {error.message || "Unable to complete response."}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => clearError?.()}
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="composer-bar">
-            <form className="composer-form" onSubmit={handleSubmitMessage}>
-              <textarea
-                className="composer-input"
-                rows={1}
-                placeholder="Describe the bug or paste an error…"
-                value={composerText}
-                onChange={(e) => setComposerText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSubmitMessage();
-                  }
-                }}
-              />
-              {isBusy ? (
-                <button
-                  type="button"
-                  className="btn composer-send"
-                  onClick={() => stop()}
-                >
-                  Stop
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="btn btn-primary composer-send"
-                  disabled={!composerText.trim()}
-                >
-                  Send
-                </button>
+                    </article>
+                  );
+                })
               )}
-            </form>
-          </div>
-        </main>
 
-        {/* Mobile drawer backdrop */}
-        <div
-          className={`panel-backdrop${panelOpen ? " open" : ""}`}
-          onClick={() => setPanelOpen(false)}
-          aria-hidden="true"
-        />
-
-        {/* Right Side Panel: Health Meter + Pending Constraints + Session Facts + Audits */}
-        <aside
-          className={`side-panel${panelOpen ? " open" : ""}`}
-          aria-label="Session health and technical facts"
-        >
-          <div className="side-panel-mobile-head">
-            <strong>Session health &amp; facts</strong>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setPanelOpen(false)}
-            >
-              Close
-            </button>
-          </div>
-
-          {/* Health Meter Card */}
-          <section className="card" aria-label="Health Meter">
-            <div className="card-head">
-              <h2 className="card-title">Health Meter</h2>
-              <span className="card-subtitle">EWMA α=0.45</span>
-            </div>
-
-            <div className="health-top">
-              <div className="health-score-wrap">
-                <span className="health-score">{health.score}</span>
-                <span className="health-out-of">/ 100</span>
-              </div>
-              <span className={`band-badge ${health.band}`}>{health.band}</span>
-            </div>
-
-            <div
-              className="meter-track"
-              role="meter"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={health.score}
-              aria-label="Session health score"
-            >
-              <div
-                className={`meter-fill ${health.band}`}
-                style={{
-                  width: `${Math.min(100, Math.max(0, health.score))}%`,
-                }}
-              />
-            </div>
-
-            <p className="health-reason">{health.reason}</p>
-
-            <div className="signal-chips">
-              <span className="chip">tone: {health.tone_label}</span>
-              <span className="chip">
-                clues: {Math.round(health.text_clue_score)}
-              </span>
-              <span className="chip">
-                behavior: {Math.round(health.behavior_score)}
-              </span>
-              <span className="chip">
-                rejected: {health.behavior_signals.rejected_suggestions_count}
-              </span>
-              <span className="chip">turn: {health.turn_index}</span>
-              {health.used_fallback && (
-                <span className="chip fallback">fallback used</span>
+              {isBusy && (
+                <div className="working-readout" role="status">
+                  ● LOGGING RESPONSE / LLAMA 3.3…
+                </div>
               )}
             </div>
 
-            <p className="health-disclaimer">{HEALTH_DISCLAIMER}</p>
-          </section>
-
-          {/* Pending Constraints Confirmation Card */}
-          {pendingConstraints.length > 0 && (
-            <section className="card pending-card" aria-label="Pending constraints">
-              <div className="card-head">
-                <h2 className="card-title">Confirm constraints</h2>
-                <span className="card-subtitle">
-                  {pendingConstraints.length} pending
-                </span>
-              </div>
-              <p className="pending-note">
-                Chat text is untrusted — confirm only constraints you actually
-                intend to enforce.
-              </p>
-              {pendingConstraints.map((item) => (
-                <div
-                  key={item.id}
-                  className={`pending-item${item.suspicious ? " suspicious" : ""}`}
-                >
-                  <div className="pending-text">
-                    {item.suspicious && (
-                      <span className="band-badge high">Suspicious</span>
-                    )}{" "}
-                    {item.text}
-                  </div>
-                  {item.suspicious_reason && (
-                    <div className="pending-reason">{item.suspicious_reason}</div>
-                  )}
-                  <div className="pending-actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => void handleConfirmConstraint(item.id)}
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() => void handleDismissConstraint(item.id)}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
+            <div className="composer-bar">
+              <form className="composer-form" onSubmit={handleSubmitMessage}>
+                <div className="composer-wrap">
+                  <label className="composer-label" htmlFor="log-entry-input">
+                    NEW LOG ENTRY / SHIFT+ENTER FOR NEWLINE
+                  </label>
+                  <textarea
+                    id="log-entry-input"
+                    className="composer-input"
+                    rows={1}
+                    placeholder="Log bug, stack trace, or attempt…"
+                    value={composerText}
+                    onChange={(e) => setComposerText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleSubmitMessage();
+                      }
+                    }}
+                  />
                 </div>
-              ))}
-            </section>
-          )}
-
-          {/* Session Facts Card */}
-          <form className="card" onSubmit={handleSaveFacts}>
-            <div className="card-head">
-              <h2 className="card-title">Session facts</h2>
-              <span className="card-subtitle">technical_state</span>
+                {isBusy ? (
+                  <button
+                    type="button"
+                    className="btn btn-hot composer-send"
+                    onClick={() => stop()}
+                  >
+                    STOP
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="btn btn-dark composer-send"
+                    disabled={!composerText.trim()}
+                  >
+                    LOG
+                  </button>
+                )}
+              </form>
             </div>
+          </main>
 
-            <FactFieldRow
-              label="Goal"
-              field="goal"
-              value={draft.goal}
-              locked={lockedSet.has("goal")}
-              placeholder="What bug or feature are we fixing?"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
+          {/* Mobile Drawer Backdrop */}
+          <div
+            className={`panel-backdrop${panelOpen ? " open" : ""}`}
+            onClick={() => setPanelOpen(false)}
+            aria-hidden="true"
+          />
 
-            <FactFieldRow
-              label="Failing tests (one per line)"
-              field="failing_tests"
-              value={draft.failing_tests}
-              locked={lockedSet.has("failing_tests")}
-              placeholder="tests/auth.test.ts: rejects expired JWT"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <FactFieldRow
-              label="Constraints (confirmed, one per line)"
-              field="constraints"
-              value={draft.constraints}
-              locked={lockedSet.has("constraints")}
-              placeholder="Do not add new dependencies"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <FactFieldRow
-              label="Tried approaches (one per line)"
-              field="tried_approaches"
-              value={draft.tried_approaches}
-              locked={lockedSet.has("tried_approaches")}
-              placeholder="Checked env binding order in wrangler.jsonc"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <FactFieldRow
-              label="Latest attempt"
-              field="latest_attempt"
-              value={draft.latest_attempt}
-              locked={lockedSet.has("latest_attempt")}
-              placeholder="Updated API_URL guard before fetch"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <FactFieldRow
-              label="Next step"
-              field="next_step"
-              value={draft.next_step}
-              locked={lockedSet.has("next_step")}
-              placeholder="Add minimal reproduction test"
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <FactFieldRow
-              label="Relevant code snippets (JSON map)"
-              field="relevant_code"
-              value={draft.relevant_code}
-              locked={lockedSet.has("relevant_code")}
-              mono
-              placeholder='{"src/auth.ts": "export function refreshToken() { ... }"}'
-              onChange={handleFieldChange}
-              onUnlock={handleUnlockField}
-            />
-
-            <div className="facts-actions">
-              <span
-                className={`status-note${saveMessage ? ` ${saveMessage.kind}` : ""}`}
-              >
-                {saveMessage
-                  ? saveMessage.text
-                  : dirtyFields.size > 0
-                    ? `${dirtyFields.size} unsaved edit${dirtyFields.size === 1 ? "" : "s"}`
-                    : `${technicalState.user_edited_fields.length} locked field${technicalState.user_edited_fields.length === 1 ? "" : "s"}`}
-              </span>
+          {/* Right Thermostat & Spec Sheet Panel */}
+          <aside
+            className={`instrument-pane${panelOpen ? " open" : ""}`}
+            aria-label="Pressure gauge and session spec sheet"
+          >
+            <div className="drawer-mobile-head">
+              <span className="caption-pill">PANEL / SPECS</span>
               <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={savingFacts || dirtyFields.size === 0}
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setPanelOpen(false)}
               >
-                {savingFacts ? "Saving…" : "Save facts"}
+                Close
               </button>
             </div>
-          </form>
 
-          {/* Cooldown & Archive Controls */}
-          <section className="card" aria-label="Cooldown and archives">
-            <div className="archive-row">
-              <span>
-                Archived transcripts: <strong>{archivesCount}</strong>
-              </span>
-              <div className="btn-inline-group">
+            {/* Analog Pressure Gauge + Vent Button */}
+            <section className="gauge-module" aria-label="Pressure gauge">
+              <div className="module-bar">
+                <span className="module-kicker">
+                  THERMOSTAT / EWMA α=0.45
+                </span>
+                <span className={`band-stamp ${health.band}`}>
+                  {health.band}
+                </span>
+              </div>
+
+              <div className="gauge-and-vent">
+                <div className="dial-wrap">
+                  <PressureGauge score={health.score} />
+                </div>
                 <button
                   type="button"
-                  className="btn btn-cooldown"
+                  className="vent-button"
                   onClick={() => void handleStartCooldown()}
                   disabled={cooldownBusy || !connected}
+                  aria-label="Start Cooldown clean-room restart workflow"
                 >
-                  Start Cooldown
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={handleArchiveChat}
-                  disabled={archiving}
-                >
-                  {archiving ? "…" : "Archive"}
+                  <VentIcon />
+                  <span>Cooldown</span>
                 </button>
               </div>
-            </div>
-            {(guardDecisions.length > 0 || handoffAudits.length > 0) && (
-              <div className="audit-summary">
-                Guard decisions: <strong>{guardDecisions.length}</strong> ·
-                Handoff audits: <strong>{handoffAudits.length}</strong>
+
+              <div
+                className={`readout-screen${cooldown.status === "blocked" ? " flash-amber" : ""}`}
+                role="meter"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={health.score}
+              >
+                <div className="readout-primary">
+                  PRESSURE {health.score} / 100 · {health.band.toUpperCase()}
+                </div>
+                <p className="readout-reason">{health.reason}</p>
+                <div className="readout-chips">
+                  <span className="readout-chip">tone: {health.tone_label}</span>
+                  <span className="readout-chip">
+                    clues: {Math.round(health.text_clue_score)}
+                  </span>
+                  <span className="readout-chip">
+                    beh: {Math.round(health.behavior_score)}
+                  </span>
+                  <span className="readout-chip">
+                    rej: {health.behavior_signals.rejected_suggestions_count}
+                  </span>
+                  <span className="readout-chip">turn: {health.turn_index}</span>
+                  {health.used_fallback && (
+                    <span className="readout-chip warn">fallback</span>
+                  )}
+                </div>
               </div>
+
+              <p className="disclaimer-line">{HEALTH_DISCLAIMER}</p>
+            </section>
+
+            {/* Confirm Constraints Safety Tags */}
+            {pendingConstraints.length > 0 && (
+              <section
+                className="safety-tag elevated"
+                aria-label="Confirm constraints"
+              >
+                <div className="safety-tag-header">
+                  <div className="safety-tag-title">
+                    <span className="eyelet" aria-hidden="true" />
+                    <span>CONSTRAINTS / CONFIRMATION REQUIRED</span>
+                  </div>
+                  <span className="band-stamp elevated">
+                    {pendingConstraints.length} PENDING
+                  </span>
+                </div>
+                <p className="tag-summary">
+                  Chat text is untrusted — confirm only constraints you actually
+                  want enforced.
+                </p>
+                {pendingConstraints.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`safety-tag${item.suspicious ? " high" : ""}`}
+                    style={{ boxShadow: "none", padding: 9 }}
+                  >
+                    <div className="tag-summary">
+                      {item.suspicious && (
+                        <>
+                          <span className="band-stamp high">SUSPICIOUS</span>{" "}
+                        </>
+                      )}
+                      {item.text}
+                    </div>
+                    {item.suspicious_reason && (
+                      <div className="tag-flag hard">
+                        {item.suspicious_reason}
+                      </div>
+                    )}
+                    <div className="tag-btn-row">
+                      <button
+                        type="button"
+                        className="btn btn-dark"
+                        onClick={() => void handleConfirmConstraint(item.id)}
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => void handleDismissConstraint(item.id)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
             )}
-          </section>
-        </aside>
+
+            {/* Clipped Spec Sheet (Session Facts) */}
+            <form className="spec-sheet" onSubmit={handleSaveFacts}>
+              <div className="binder-clip" aria-hidden="true">
+                SPEC
+              </div>
+              <div className="module-bar">
+                <span className="caption-pill">SESSION FACTS</span>
+                <span className="module-kicker">technical_state</span>
+              </div>
+
+              <SpecRow
+                label="Goal"
+                field="goal"
+                value={draft.goal}
+                locked={lockedSet.has("goal")}
+                placeholder="What bug are we isolating?"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <SpecRow
+                label="Failing tests"
+                field="failing_tests"
+                value={draft.failing_tests}
+                locked={lockedSet.has("failing_tests")}
+                placeholder="tests/auth.test.ts: missing API_URL"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <SpecRow
+                label="Constraints (checklist)"
+                field="constraints"
+                value={draft.constraints}
+                locked={lockedSet.has("constraints")}
+                placeholder="Do not add new dependencies"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              >
+                {technicalState.constraints.length > 0 && (
+                  <ul className="constraint-checklist">
+                    {technicalState.constraints.map((c, idx) => (
+                      <li key={idx}>
+                        <span className="check-box" aria-hidden="true">
+                          ✓
+                        </span>
+                        <span>{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SpecRow>
+
+              <SpecRow
+                label="Tried approaches"
+                field="tried_approaches"
+                value={draft.tried_approaches}
+                locked={lockedSet.has("tried_approaches")}
+                placeholder="Moved API_URL check inside function"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <SpecRow
+                label="Latest attempt"
+                field="latest_attempt"
+                value={draft.latest_attempt}
+                locked={lockedSet.has("latest_attempt")}
+                placeholder="Checked wrangler.jsonc bindings"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <SpecRow
+                label="Next step"
+                field="next_step"
+                value={draft.next_step}
+                locked={lockedSet.has("next_step")}
+                placeholder="Add minimal reproduction test"
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <SpecRow
+                label="Relevant code (JSON snippets)"
+                field="relevant_code"
+                value={draft.relevant_code}
+                locked={lockedSet.has("relevant_code")}
+                monoTall
+                placeholder='{"src/auth.ts": "export function refresh() {}"}'
+                onChange={handleFieldChange}
+                onUnlock={handleUnlockField}
+              />
+
+              <div className="spec-footer">
+                <span
+                  className={`status-note${saveMessage ? ` ${saveMessage.kind}` : ""}`}
+                >
+                  {saveMessage
+                    ? saveMessage.text
+                    : dirtyFields.size > 0
+                      ? `${dirtyFields.size} unsaved`
+                      : `${technicalState.user_edited_fields.length} locked`}
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-dark"
+                  disabled={savingFacts || dirtyFields.size === 0}
+                >
+                  {savingFacts ? "Saving…" : "Save specs"}
+                </button>
+              </div>
+            </form>
+
+            {/* Archive & Audit Strip */}
+            <section className="archive-strip" aria-label="Archives and audit trail">
+              <span>
+                ARCHIVES <strong>{archivesCount}</strong> · GUARD{" "}
+                <strong>{guardDecisions.length}</strong> · HANDOFF{" "}
+                <strong>{handoffAudits.length}</strong>
+              </span>
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: 30, padding: "4px 10px", fontSize: 10 }}
+                onClick={handleArchiveChat}
+                disabled={archiving}
+              >
+                {archiving ? "…" : "Archive"}
+              </button>
+            </section>
+          </aside>
+        </div>
       </div>
 
-      {/* Cooldown Workflow Review Modal */}
+      {/* Cooldown Vent / Handoff Review Modal */}
       {cooldownModalOpen && (
         <div
           className="modal-backdrop"
@@ -1258,17 +1410,17 @@ export function App() {
           aria-label="Cooldown Handoff Review"
         >
           <div className="modal-card">
-            <div className="card-head">
+            <div className="module-bar">
               <div>
-                <h2 className="modal-title">Cooldown Handoff Review</h2>
-                <div className="card-subtitle">
+                <h2 className="modal-title">COOLDOWN / VENT SEQUENCE</h2>
+                <div className="module-kicker">
                   {cooldown.workflowId
-                    ? `workflow: ${cooldown.workflowId} · attempt ${cooldown.attempt}`
-                    : "Starting workflow…"}
+                    ? `${cooldown.workflowId} / ATTEMPT ${cooldown.attempt}`
+                    : "INITIALIZING WORKFLOW"}
                 </div>
               </div>
               <span
-                className={`band-badge ${
+                className={`band-stamp ${
                   cooldown.status === "blocked" || cooldown.status === "failed"
                     ? "high"
                     : cooldown.status === "waiting_confirmation" ||
@@ -1281,15 +1433,16 @@ export function App() {
               </span>
             </div>
 
-            {cooldown.error && (
-              <div className="chat-error-banner">{cooldown.error}</div>
-            )}
+            <div
+              className={`step-screen${cooldown.status === "blocked" ? " blocked" : ""}`}
+            >
+              {stepLine}
+            </div>
 
-            {cooldown.status === "running" && (
-              <p className="modal-note">
-                Snapshotting state, copying strict fields verbatim, writing
-                neutral summary, and running exact + paraphrase checks…
-              </p>
+            {cooldown.error && (
+              <div className="hazard-inner">
+                <strong>Fault /</strong> {cooldown.error}
+              </div>
             )}
 
             {cooldown.factCheck && (
@@ -1299,20 +1452,17 @@ export function App() {
                 }`}
               >
                 <strong>
-                  Fact check: {cooldown.factCheck.status.replace(/_/g, " ")}
+                  FACT CHECK / {cooldown.factCheck.status.replace(/_/g, " ").toUpperCase()}
                 </strong>
                 {cooldown.factCheck.mismatches.length === 0 ? (
-                  <p className="modal-note">
-                    All strict fields match verbatim and paraphrase check passed.
-                  </p>
+                  <div style={{ marginTop: 4 }}>
+                    Strict fields match verbatim and paraphrase check passed.
+                  </div>
                 ) : (
-                  <ul className="guard-flags">
+                  <ul className="tag-flags" style={{ marginTop: 6 }}>
                     {cooldown.factCheck.mismatches.map((m, i) => (
-                      <li key={i} className="guard-flag hard">
-                        <strong>
-                          [{m.kind}] {m.field}:
-                        </strong>{" "}
-                        {m.reason}
+                      <li key={i} className="tag-flag hard">
+                        [{m.kind}] {m.field}: {m.reason}
                         {m.expected && (
                           <div className="mismatch-detail">
                             Expected: <code>{m.expected}</code>
@@ -1331,11 +1481,11 @@ export function App() {
             )}
 
             {cooldown.strictFields && (
-              <div className="strict-box">
-                <div className="field-label">
-                  Strict snapshot fields (copied verbatim, read-only)
+              <div>
+                <div className="spec-label" style={{ marginBottom: 4 }}>
+                  Strict Snapshot Fields (verbatim, read-only)
                 </div>
-                <pre className="msg-code-block guard-code">
+                <pre className="inset-code">
                   <code>
                     {JSON.stringify(cooldown.strictFields, null, 2)}
                   </code>
@@ -1346,49 +1496,50 @@ export function App() {
             {(cooldown.status === "waiting_confirmation" ||
               cooldown.status === "blocked") && (
               <>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="cd-goal">
+                <div className="spec-row" style={{ borderBottom: "none", paddingBottom: 0 }}>
+                  <label className="spec-label" htmlFor="cd-goal">
                     Neutral goal (LLM-written, editable)
                   </label>
                   <textarea
                     id="cd-goal"
-                    className="fact-textarea"
+                    className="spec-textarea"
                     value={handoffGoal}
                     onChange={(e) => setHandoffGoal(e.target.value)}
                   />
                 </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="cd-next">
+                <div className="spec-row" style={{ borderBottom: "none", paddingBottom: 0 }}>
+                  <label className="spec-label" htmlFor="cd-next">
                     Next step (LLM-written, editable)
                   </label>
                   <textarea
                     id="cd-next"
-                    className="fact-textarea"
+                    className="spec-textarea"
                     value={handoffNextStep}
                     onChange={(e) => setHandoffNextStep(e.target.value)}
                   />
                 </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="cd-tried">
-                    Tried approaches summary (one per line)
+                <div className="spec-row" style={{ borderBottom: "none", paddingBottom: 0 }}>
+                  <label className="spec-label" htmlFor="cd-tried">
+                    Tried approaches (one per line)
                   </label>
                   <textarea
                     id="cd-tried"
-                    className="fact-textarea"
+                    className="spec-textarea"
                     value={handoffTried}
                     onChange={(e) => setHandoffTried(e.target.value)}
                   />
                 </div>
 
                 {cooldown.status === "blocked" && (
-                  <div className="override-box">
-                    <label className="field-label" htmlFor="cd-override">
-                      Audited manual override reason (required to bypass block)
+                  <div>
+                    <label className="spec-label" htmlFor="cd-override">
+                      Audited manual override reason (required)
                     </label>
                     <input
                       id="cd-override"
                       type="text"
-                      className="guard-reason-input"
+                      className="tag-input"
+                      style={{ marginTop: 4 }}
                       placeholder="Explain why restarting despite block is safe…"
                       value={overrideReason}
                       onChange={(e) => setOverrideReason(e.target.value)}
@@ -1415,20 +1566,20 @@ export function App() {
                   {cooldown.status === "blocked" ? (
                     <button
                       type="button"
-                      className="btn btn-danger"
+                      className="btn btn-hot"
                       disabled={cooldownBusy || !overrideReason.trim()}
                       onClick={() => void handleCooldownOverride()}
                     >
-                      Manual override &amp; restart
+                      Manual override &amp; vent
                     </button>
                   ) : (
                     <button
                       type="button"
-                      className="btn btn-primary"
+                      className="btn btn-dark"
                       disabled={cooldownBusy || !cooldown.factCheck?.passed}
                       onClick={() => void handleCooldownApply()}
                     >
-                      Confirm &amp; restart
+                      Confirm &amp; vent
                     </button>
                   )}
                 </div>
@@ -1441,12 +1592,12 @@ export function App() {
               <div className="modal-actions">
                 <span className="status-note ok">
                   {cooldown.status === "applied"
-                    ? `Clean restart applied — now on Generation ${generation}.`
+                    ? `Vented cleanly — now on GEN ${generation}.`
                     : `Workflow ${cooldown.status}.`}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-dark"
                   onClick={() => setCooldownModalOpen(false)}
                 >
                   Done
