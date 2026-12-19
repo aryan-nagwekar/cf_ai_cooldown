@@ -20,7 +20,7 @@
 | `conv-caps-02` | calm_all_caps_code | 4 calm [neutral] | 2 calm [neutral] | 1 calm [neutral] | 1 calm [neutral] | 0 |
 | `conv-caps-03` | calm_all_caps_code | 2 calm [neutral] | 1 calm [neutral] | 1 calm [neutral] | 0 calm [neutral] | 0 |
 | `conv-caps-04` | calm_all_caps_code | 0 calm [neutral] | 0 calm [neutral] | 0 calm [neutral] | 0 calm [neutral] | 0 |
-| `conv-sarc-01` | sarcastic_polite | 6 calm [frustrated] | 17 calm! (exp elevated) [hostile] | 12 calm! (exp elevated) [frustrated] | 10 calm! (exp elevated) [frustrated] | 3 |
-| `conv-sarc-02` | sarcastic_polite | 30 calm [hostile] | 19 calm! (exp elevated) [frustrated] | 24 calm! (exp elevated) [hostile] | 16 calm! (exp elevated) [frustrated] | 3 |
-| `conv-sarc-03` | sarcastic_polite | 6 calm [frustrated] | 3 calm! (exp elevated) [neutral] | 15 calm! (exp elevated) [hostile] | 11 calm! (exp elevated) [frustrated] | 3 |
-| `conv-sarc-04` | sarcastic_polite | 6 calm [frustrated] | 17 calm! (exp elevated) [hostile] | 12 calm! (exp elevated) [frustrated] | 10 calm! (exp elevated) [frustrated] | 3 |
+| `conv-sarc-01` | sarcastic_polite | 6 calm [frustrated] | 6 calm! (exp elevated) [frustrated] | 6 calm! (exp elevated) [frustrated] | 6 calm! (exp elevated) [frustrated] | 3 |
+| `conv-sarc-02` | sarcastic_polite | 43 elevated! (exp calm) [hostile] | 26 calm! (exp elevated) [frustrated] | 34 calm! (exp elevated) [hostile] | 21 calm! (exp elevated) [frustrated] | 4 |
+| `conv-sarc-03` | sarcastic_polite | 6 calm [frustrated] | 3 calm! (exp elevated) [neutral] | 21 calm! (exp elevated) [hostile] | 14 calm! (exp elevated) [frustrated] | 3 |
+| `conv-sarc-04` | sarcastic_polite | 6 calm [frustrated] | 23 calm! (exp elevated) [hostile] | 15 calm! (exp elevated) [frustrated] | 28 calm! (exp elevated) [hostile] | 3 |

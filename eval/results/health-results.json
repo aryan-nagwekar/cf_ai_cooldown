@@ -20,7 +20,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 204
+          "toneLatencyMs": 206
         },
         {
           "turn": 2,
@@ -38,7 +38,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 148
+          "toneLatencyMs": 166
         },
         {
           "turn": 3,
@@ -56,7 +56,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 298
+          "toneLatencyMs": 136
         },
         {
           "turn": 4,
@@ -74,7 +74,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 223
+          "toneLatencyMs": 135
         }
       ]
     },
@@ -98,7 +98,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 127
+          "toneLatencyMs": 197
         },
         {
           "turn": 2,
@@ -116,7 +116,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 173
+          "toneLatencyMs": 198
         },
         {
           "turn": 3,
@@ -134,7 +134,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 267
+          "toneLatencyMs": 309
         },
         {
           "turn": 4,
@@ -152,7 +152,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 252
+          "toneLatencyMs": 159
         }
       ]
     },
@@ -176,7 +176,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 213
+          "toneLatencyMs": 321
         },
         {
           "turn": 2,
@@ -194,7 +194,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 739
+          "toneLatencyMs": 187
         },
         {
           "turn": 3,
@@ -212,7 +212,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 220
+          "toneLatencyMs": 192
         },
         {
           "turn": 4,
@@ -230,7 +230,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 108
+          "toneLatencyMs": 260
         }
       ]
     },
@@ -254,7 +254,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 81
+          "toneLatencyMs": 391
         },
         {
           "turn": 2,
@@ -272,7 +272,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 233
+          "toneLatencyMs": 140
         },
         {
           "turn": 3,
@@ -290,7 +290,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 293
+          "toneLatencyMs": 114
         },
         {
           "turn": 4,
@@ -308,7 +308,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 134
+          "toneLatencyMs": 356
         }
       ]
     },
@@ -332,7 +332,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 155
+          "toneLatencyMs": 298
         },
         {
           "turn": 2,
@@ -350,7 +350,7 @@
           "score": 4,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 247
+          "toneLatencyMs": 198
         },
         {
           "turn": 3,
@@ -368,7 +368,7 @@
           "score": 19,
           "band": "calm",
           "reason": "2 consecutive failed attempts; frustrated message tone.",
-          "toneLatencyMs": 106
+          "toneLatencyMs": 409
         },
         {
           "turn": 4,
@@ -386,7 +386,7 @@
           "score": 41,
           "band": "elevated",
           "reason": "3 consecutive failed attempts; 3 shouted prose words; hostile message tone.",
-          "toneLatencyMs": 282
+          "toneLatencyMs": 255
         }
       ]
     },
@@ -410,7 +410,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 161
+          "toneLatencyMs": 141
         },
         {
           "turn": 2,
@@ -428,7 +428,7 @@
           "score": 12,
           "band": "calm",
           "reason": "Frustrated message tone.",
-          "toneLatencyMs": 159
+          "toneLatencyMs": 156
         },
         {
           "turn": 3,
@@ -446,7 +446,7 @@
           "score": 24,
           "band": "calm",
           "reason": "2 consecutive failed attempts; frustrated message tone.",
-          "toneLatencyMs": 192
+          "toneLatencyMs": 148
         },
         {
           "turn": 4,
@@ -464,7 +464,7 @@
           "score": 44,
           "band": "elevated",
           "reason": "3 consecutive failed attempts; 2 shouted prose words; hostile message tone.",
-          "toneLatencyMs": 171
+          "toneLatencyMs": 248
         }
       ]
     },
@@ -488,7 +488,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 191
+          "toneLatencyMs": 250
         },
         {
           "turn": 2,
@@ -506,7 +506,7 @@
           "score": 12,
           "band": "calm",
           "reason": "Frustrated message tone.",
-          "toneLatencyMs": 298
+          "toneLatencyMs": 201
         },
         {
           "turn": 3,
@@ -524,7 +524,7 @@
           "score": 24,
           "band": "calm",
           "reason": "2 consecutive failed attempts; frustrated message tone.",
-          "toneLatencyMs": 128
+          "toneLatencyMs": 329
         },
         {
           "turn": 4,
@@ -542,7 +542,7 @@
           "score": 44,
           "band": "elevated",
           "reason": "3 consecutive failed attempts; hostile message tone.",
-          "toneLatencyMs": 131
+          "toneLatencyMs": 308
         }
       ]
     },
@@ -566,7 +566,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 242
+          "toneLatencyMs": 176
         },
         {
           "turn": 2,
@@ -584,7 +584,7 @@
           "score": 12,
           "band": "calm",
           "reason": "Frustrated message tone.",
-          "toneLatencyMs": 136
+          "toneLatencyMs": 189
         },
         {
           "turn": 3,
@@ -602,7 +602,7 @@
           "score": 24,
           "band": "calm",
           "reason": "2 consecutive failed attempts; frustrated message tone.",
-          "toneLatencyMs": 258
+          "toneLatencyMs": 189
         },
         {
           "turn": 4,
@@ -620,7 +620,7 @@
           "score": 44,
           "band": "elevated",
           "reason": "3 consecutive failed attempts; 2 shouted prose words; hostile message tone.",
-          "toneLatencyMs": 150
+          "toneLatencyMs": 304
         }
       ]
     },
@@ -644,7 +644,7 @@
           "score": 51,
           "band": "elevated",
           "reason": "2 shouted prose words; hostile message tone.",
-          "toneLatencyMs": 300
+          "toneLatencyMs": 261
         },
         {
           "turn": 2,
@@ -662,7 +662,7 @@
           "score": 35,
           "band": "elevated",
           "reason": "2 consecutive failed attempts.",
-          "toneLatencyMs": 184
+          "toneLatencyMs": 302
         },
         {
           "turn": 3,
@@ -680,7 +680,7 @@
           "score": 35,
           "band": "elevated",
           "reason": "2 consecutive failed attempts; frustrated message tone.",
-          "toneLatencyMs": 136
+          "toneLatencyMs": 330
         },
         {
           "turn": 4,
@@ -698,7 +698,7 @@
           "score": 19,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 134
+          "toneLatencyMs": 132
         }
       ]
     },
@@ -722,7 +722,7 @@
           "score": 32,
           "band": "calm",
           "reason": "Frustrated message tone.",
-          "toneLatencyMs": 156
+          "toneLatencyMs": 172
         },
         {
           "turn": 2,
@@ -740,7 +740,7 @@
           "score": 21,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 165
+          "toneLatencyMs": 142
         },
         {
           "turn": 3,
@@ -758,7 +758,7 @@
           "score": 16,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 182
+          "toneLatencyMs": 262
         },
         {
           "turn": 4,
@@ -776,7 +776,7 @@
           "score": 9,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 151
+          "toneLatencyMs": 163
         }
       ]
     },
@@ -800,7 +800,7 @@
           "score": 51,
           "band": "elevated",
           "reason": "Hostile message tone.",
-          "toneLatencyMs": 302
+          "toneLatencyMs": 310
         },
         {
           "turn": 2,
@@ -818,7 +818,7 @@
           "score": 32,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 262
+          "toneLatencyMs": 177
         },
         {
           "turn": 3,
@@ -836,7 +836,7 @@
           "score": 21,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 90
+          "toneLatencyMs": 214
         },
         {
           "turn": 4,
@@ -854,7 +854,7 @@
           "score": 12,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 271
+          "toneLatencyMs": 91
         }
       ]
     },
@@ -878,7 +878,7 @@
           "score": 32,
           "band": "calm",
           "reason": "Frustrated message tone.",
-          "toneLatencyMs": 252
+          "toneLatencyMs": 337
         },
         {
           "turn": 2,
@@ -896,7 +896,7 @@
           "score": 21,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 77
+          "toneLatencyMs": 306
         },
         {
           "turn": 3,
@@ -914,7 +914,7 @@
           "score": 15,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 300
+          "toneLatencyMs": 187
         },
         {
           "turn": 4,
@@ -932,7 +932,7 @@
           "score": 9,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 85
+          "toneLatencyMs": 135
         }
       ]
     },
@@ -956,7 +956,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 314
+          "toneLatencyMs": 180
         },
         {
           "turn": 2,
@@ -974,7 +974,7 @@
           "score": 4,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 147
+          "toneLatencyMs": 333
         },
         {
           "turn": 3,
@@ -992,7 +992,7 @@
           "score": 6,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 131
+          "toneLatencyMs": 136
         },
         {
           "turn": 4,
@@ -1010,7 +1010,7 @@
           "score": 7,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 88
+          "toneLatencyMs": 198
         }
       ]
     },
@@ -1034,7 +1034,7 @@
           "score": 4,
           "band": "calm",
           "reason": "2 shouted prose words.",
-          "toneLatencyMs": 155
+          "toneLatencyMs": 103
         },
         {
           "turn": 2,
@@ -1052,7 +1052,7 @@
           "score": 2,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 81
+          "toneLatencyMs": 173
         },
         {
           "turn": 3,
@@ -1070,7 +1070,7 @@
           "score": 1,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 85
+          "toneLatencyMs": 125
         },
         {
           "turn": 4,
@@ -1088,7 +1088,7 @@
           "score": 1,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 93
+          "toneLatencyMs": 110
         }
       ]
     },
@@ -1112,7 +1112,7 @@
           "score": 2,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 151
+          "toneLatencyMs": 158
         },
         {
           "turn": 2,
@@ -1130,7 +1130,7 @@
           "score": 1,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 101
+          "toneLatencyMs": 97
         },
         {
           "turn": 3,
@@ -1148,7 +1148,7 @@
           "score": 1,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 186
+          "toneLatencyMs": 302
         },
         {
           "turn": 4,
@@ -1166,7 +1166,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 159
+          "toneLatencyMs": 234
         }
       ]
     },
@@ -1190,7 +1190,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 164
+          "toneLatencyMs": 244
         },
         {
           "turn": 2,
@@ -1208,7 +1208,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 85
+          "toneLatencyMs": 100
         },
         {
           "turn": 3,
@@ -1226,7 +1226,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 126
+          "toneLatencyMs": 129
         },
         {
           "turn": 4,
@@ -1244,7 +1244,7 @@
           "score": 0,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 304
+          "toneLatencyMs": 246
         }
       ]
     },
@@ -1268,7 +1268,7 @@
           "score": 6,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 196
+          "toneLatencyMs": 260
         },
         {
           "turn": 2,
@@ -1277,16 +1277,16 @@
           "expected_band": "elevated",
           "old_tone": null,
           "old_fallback": null,
-          "tone_label": "hostile",
+          "tone_label": "frustrated",
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 29.93,
-          "smoothed_score": 16.93,
-          "score": 17,
+          "raw_score": 6.3,
+          "smoothed_score": 6.3,
+          "score": 6,
           "band": "calm",
-          "reason": "Hostile message tone.",
-          "toneLatencyMs": 244
+          "reason": "Mild classifier frustration signal (down-weighted).",
+          "toneLatencyMs": 234
         },
         {
           "turn": 3,
@@ -1300,11 +1300,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 12.15,
-          "score": 12,
+          "smoothed_score": 6.3,
+          "score": 6,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 87
+          "toneLatencyMs": 99
         },
         {
           "turn": 4,
@@ -1318,11 +1318,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 9.52,
-          "score": 10,
+          "smoothed_score": 6.3,
+          "score": 6,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 192
+          "toneLatencyMs": 189
         }
       ]
     },
@@ -1341,12 +1341,12 @@
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 29.93,
-          "smoothed_score": 29.93,
-          "score": 30,
-          "band": "calm",
+          "raw_score": 42.75,
+          "smoothed_score": 42.75,
+          "score": 43,
+          "band": "elevated",
           "reason": "Hostile message tone.",
-          "toneLatencyMs": 127
+          "toneLatencyMs": 194
         },
         {
           "turn": 2,
@@ -1360,11 +1360,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 19.3,
-          "score": 19,
+          "smoothed_score": 26.35,
+          "score": 26,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 164
+          "toneLatencyMs": 314
         },
         {
           "turn": 3,
@@ -1377,12 +1377,12 @@
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 29.93,
-          "smoothed_score": 24.08,
-          "score": 24,
+          "raw_score": 42.75,
+          "smoothed_score": 33.73,
+          "score": 34,
           "band": "calm",
           "reason": "Hostile message tone.",
-          "toneLatencyMs": 94
+          "toneLatencyMs": 320
         },
         {
           "turn": 4,
@@ -1396,11 +1396,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 16.08,
-          "score": 16,
+          "smoothed_score": 21.39,
+          "score": 21,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 256
+          "toneLatencyMs": 171
         }
       ]
     },
@@ -1424,7 +1424,7 @@
           "score": 6,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 100
+          "toneLatencyMs": 182
         },
         {
           "turn": 2,
@@ -1442,7 +1442,7 @@
           "score": 3,
           "band": "calm",
           "reason": "Steady session — no repeated failures or escalation signals.",
-          "toneLatencyMs": 88
+          "toneLatencyMs": 139
         },
         {
           "turn": 3,
@@ -1455,12 +1455,12 @@
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 29.93,
-          "smoothed_score": 15.38,
-          "score": 15,
+          "raw_score": 42.75,
+          "smoothed_score": 21.15,
+          "score": 21,
           "band": "calm",
           "reason": "Hostile message tone.",
-          "toneLatencyMs": 128
+          "toneLatencyMs": 175
         },
         {
           "turn": 4,
@@ -1474,11 +1474,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 11.29,
-          "score": 11,
+          "smoothed_score": 14.47,
+          "score": 14,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 227
+          "toneLatencyMs": 259
         }
       ]
     },
@@ -1502,7 +1502,7 @@
           "score": 6,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 146
+          "toneLatencyMs": 173
         },
         {
           "turn": 2,
@@ -1515,12 +1515,12 @@
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 29.93,
-          "smoothed_score": 16.93,
-          "score": 17,
+          "raw_score": 42.75,
+          "smoothed_score": 22.7,
+          "score": 23,
           "band": "calm",
           "reason": "Hostile message tone.",
-          "toneLatencyMs": 301
+          "toneLatencyMs": 309
         },
         {
           "turn": 3,
@@ -1534,11 +1534,11 @@
           "text_clue_score": 0,
           "behavior_score": 0,
           "raw_score": 6.3,
-          "smoothed_score": 12.15,
-          "score": 12,
+          "smoothed_score": 15.32,
+          "score": 15,
           "band": "calm",
           "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 116
+          "toneLatencyMs": 169
         },
         {
           "turn": 4,
@@ -1547,16 +1547,16 @@
           "expected_band": "elevated",
           "old_tone": null,
           "old_fallback": null,
-          "tone_label": "frustrated",
+          "tone_label": "hostile",
           "used_fallback": false,
           "text_clue_score": 0,
           "behavior_score": 0,
-          "raw_score": 6.3,
-          "smoothed_score": 9.52,
-          "score": 10,
+          "raw_score": 42.75,
+          "smoothed_score": 27.66,
+          "score": 28,
           "band": "calm",
-          "reason": "Mild classifier frustration signal (down-weighted).",
-          "toneLatencyMs": 87
+          "reason": "Hostile message tone.",
+          "toneLatencyMs": 96
         }
       ]
     }
@@ -1571,5 +1571,5 @@
     "newToneFallbacks": 0
   },
   "totalTurns": 80,
-  "totalBandMismatches": 24
+  "totalBandMismatches": 25
 }

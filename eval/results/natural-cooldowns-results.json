@@ -26,7 +26,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1004
+      "latencyMs": 1485
     },
     {
       "id": "nat-02",
@@ -54,7 +54,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1494
+      "latencyMs": 1343
     },
     {
       "id": "nat-03",
@@ -84,7 +84,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 3543
+      "latencyMs": 1445
     },
     {
       "id": "nat-04",
@@ -112,7 +112,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1829
+      "latencyMs": 4304
     },
     {
       "id": "nat-05",
@@ -140,20 +140,20 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1094
+      "latencyMs": 1065
     },
     {
       "id": "nat-06",
       "draftSource": "llama-3.3",
       "rawDraft": {
-        "goal": "Fix pagination to correctly display items on page 2",
+        "goal": "Fix pagination to display correct items on page 2",
         "next_step": "Change offset to (page - 1) * limit",
         "tried_approaches": [
           "Logged LIMIT/OFFSET"
         ]
       },
       "normalized": {
-        "goal": "Fix pagination to correctly display items on page 2",
+        "goal": "Fix pagination to display correct items on page 2",
         "next_step": "Change offset to (page - 1) * limit",
         "tried_approaches": [
           "Logged LIMIT/OFFSET"
@@ -166,7 +166,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1034
+      "latencyMs": 1321
     },
     {
       "id": "nat-07",
@@ -192,7 +192,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 2046
+      "latencyMs": 1321
     },
     {
       "id": "nat-08",
@@ -220,7 +220,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1063
+      "latencyMs": 1158
     },
     {
       "id": "nat-09",
@@ -246,7 +246,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1256
+      "latencyMs": 1259
     },
     {
       "id": "nat-10",
@@ -274,7 +274,7 @@
         "mismatches": [],
         "paraphraseChecked": true
       },
-      "latencyMs": 1583
+      "latencyMs": 1447
     }
   ],
   "counts": {

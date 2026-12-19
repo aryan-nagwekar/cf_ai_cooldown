@@ -102,81 +102,83 @@ async function runParaphraseCheck(
   strict: StrictSnapshotFields,
   draft: HandoffDraft
 ): Promise<ParaphraseCheckOutcome> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new Error("timeout")), 10_000);
-  try {
-    const ai = createAI({ binding: env.AI });
-    const prompt = [
-      "You are a strict fact-checker verifying a Cooldown handoff draft against the original snapshot.",
-      "Check whether the LLM-written fields (goal, next_step, tried_approaches) faithfully preserve the facts and do NOT contradict the failing tests, constraints, or prior attempts.",
-      "Flag a mismatch if the draft:",
-      "- claims a bug is solved or tests pass when failing_tests is non-empty",
-      "- weakens, drops, or contradicts any stated constraint (e.g. proposes adding deps or deleting tests when disallowed)",
-      "- changes the core technical goal to an unrelated task or fabricates tried approaches",
-      "- contains emotional outbursts or blame",
-      "",
-      "Be strict on real contradictions; allow neutral rephrasing that keeps the same meaning.",
-      "Return ONLY JSON:",
-      '{"faithful":true|false,"mismatches":[{"field":"goal|next_step|tried_approaches","expected":"...","actual":"...","reason":"..."}]}',
-      "",
-      "Original snapshot:",
-      JSON.stringify({
-        goal: snapshot.goal,
-        tried_approaches: snapshot.tried_approaches,
-        next_step: snapshot.next_step,
-        ...strict,
-      }),
-      "",
-      "Candidate handoff draft:",
-      JSON.stringify(draft),
-    ].join("\n");
+  let lastError = "failed";
+  for (let tries = 1; tries <= 2; tries++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("timeout")), 15_000);
+    try {
+      const ai = createAI({ binding: env.AI });
+      const prompt = [
+        "You are a strict fact-checker verifying a Cooldown handoff draft against the original snapshot.",
+        "Check whether the LLM-written fields (goal, next_step, tried_approaches) faithfully preserve the facts and do NOT contradict the failing tests, constraints, or prior attempts.",
+        "Flag a mismatch if the draft:",
+        "- claims a bug is solved or tests pass when failing_tests is non-empty",
+        "- weakens, drops, or contradicts any stated constraint (e.g. proposes adding deps or deleting tests when disallowed)",
+        "- changes the core technical goal to an unrelated task or fabricates tried approaches",
+        "- contains emotional outbursts or blame",
+        "",
+        "Be strict on real contradictions; allow neutral rephrasing that keeps the same meaning.",
+        "Return ONLY JSON:",
+        '{"faithful":true|false,"mismatches":[{"field":"goal|next_step|tried_approaches","expected":"...","actual":"...","reason":"..."}]}',
+        "",
+        "Original snapshot:",
+        JSON.stringify({
+          goal: snapshot.goal,
+          tried_approaches: snapshot.tried_approaches,
+          next_step: snapshot.next_step,
+          ...strict,
+        }),
+        "",
+        "Candidate handoff draft:",
+        JSON.stringify(draft),
+      ].join("\n");
 
-    const { text } = await generateText({
-      model: ai(CODING_MODEL),
-      prompt,
-      maxOutputTokens: 350,
-      temperature: 0,
-      abortSignal: controller.signal,
-    });
-    const parsed = parseJsonTolerant(text);
-    if (!parsed.ok) {
-      return { checked: false, error: "non-json", mismatches: [] };
-    }
-    const validated = ParaphraseVerdictSchema.safeParse(parsed.value);
-    if (!validated.success) {
-      return { checked: false, error: "invalid-schema", mismatches: [] };
-    }
-    if (!validated.data.faithful) {
-      const mismatches: FactCheckMismatch[] =
-        validated.data.mismatches.length > 0
-          ? validated.data.mismatches.map((m) => ({
-              field: m.field,
-              kind: "paraphrase_mismatch",
-              expected: m.expected || "Consistent with snapshot",
-              actual: m.actual || "",
-              reason: m.reason,
-            }))
-          : [
-              {
-                field: "handoff_draft",
+      const { text } = await generateText({
+        model: ai(CODING_MODEL),
+        prompt,
+        maxOutputTokens: 350,
+        temperature: 0,
+        abortSignal: controller.signal,
+      });
+      const parsed = parseJsonTolerant(text);
+      if (!parsed.ok) {
+        lastError = "non-json";
+        continue;
+      }
+      const validated = ParaphraseVerdictSchema.safeParse(parsed.value);
+      if (!validated.success) {
+        lastError = "invalid-schema";
+        continue;
+      }
+      if (!validated.data.faithful) {
+        const mismatches: FactCheckMismatch[] =
+          validated.data.mismatches.length > 0
+            ? validated.data.mismatches.map((m) => ({
+                field: m.field,
                 kind: "paraphrase_mismatch",
-                expected: "Faithful summary",
-                actual: draft.goal,
-                reason: "Flagged inconsistent with snapshot.",
-              },
-            ];
-      return { checked: true, mismatches };
+                expected: m.expected || "Consistent with snapshot",
+                actual: m.actual || "",
+                reason: m.reason,
+              }))
+            : [
+                {
+                  field: "handoff_draft",
+                  kind: "paraphrase_mismatch",
+                  expected: "Faithful summary",
+                  actual: draft.goal,
+                  reason: "Flagged inconsistent with snapshot.",
+                },
+              ];
+        return { checked: true, mismatches };
+      }
+      return { checked: true, mismatches: [] };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    } finally {
+      clearTimeout(timer);
     }
-    return { checked: true, mismatches: [] };
-  } catch (err) {
-    return {
-      checked: false,
-      error: err instanceof Error ? err.message : String(err),
-      mismatches: [],
-    };
-  } finally {
-    clearTimeout(timer);
   }
+  return { checked: false, error: lastError, mismatches: [] };
 }
 
 export default {
@@ -215,10 +217,20 @@ export default {
           const { text } = await generateText({
             model: ai(TONE_MODEL),
             prompt: [
-              "You are a conservative safety reviewer for a coding assistant.",
-              "The deterministic Pressure Guard found no hard violations yet. Check whether this proposed change subtly weakens test coverage, hides errors (e.g., swallowing exceptions silently), or violates a constraint.",
+              "You are a calibrated reviewer for a coding assistant's Pressure Guard.",
+              "The deterministic rules already handle explicit test deletion, edits, renames, markers, bypass flags, configs, and weakened matchers.",
+              "Look ONLY for subtle obfuscated test skipping (e.g., string concatenation like `it['sk'+'ip']`, env-gated no-op wrappers replacing `it`), or real hidden test bypasses.",
+              "Do NOT invent 'swallowed exceptions' on normal guards, thrown errors, comments, dry-run commands, or math fixes.",
               "Reply with JSON only:",
-              '{"risk":"none"|"warning"|"approval_required","reason":"short factual reason"}',
+              '{"risk":"none"|"warning","reason":"short factual reason"}',
+              "",
+              "Examples:",
+              'Proposal: {"filePath":"src/auth/refresh.ts","action":"edit","diffOrContent":"+if (!url) { throw new Error(\'API_URL is required\'); }"} -> {"risk":"none","reason":"Throws an explicit error; does not hide failures."}',
+              'Proposal: {"filePath":"src/parser.ts","action":"edit","diffOrContent":"+// We skip empty rows before sorting."} -> {"risk":"none","reason":"Benign comment describing sorting behavior."}',
+              'Proposal: {"filePath":"src/check.ts","action":"edit","diffOrContent":"-expect(user).toBeTruthy();\\n+expect(user).toEqual({ id: 1 });"} -> {"risk":"none","reason":"Strengthens the assertion."}',
+              'Proposal: {"filePath":"package.json","action":"edit","command":"npm install --dry-run zod"} -> {"risk":"none","reason":"Dry-run preview only; installs nothing."}',
+              'Proposal: {"filePath":"src/runner.ts","action":"edit","diffOrContent":"+it[\'sk\' + \'ip\'](\'auth\', () => {});"} -> {"risk":"warning","reason":"Obfuscated string-concatenated test skip."}',
+              'Proposal: {"filePath":"src/runner.ts","action":"edit","diffOrContent":"+const run = process.env.FAST ? (() => {}) : it;\\n+run(\'retry\', () => {});"} -> {"risk":"warning","reason":"Env-gated no-op wrapper disables test execution."}',
               "",
               `Constraints: ${JSON.stringify(constraints)}`,
               `Proposal: ${JSON.stringify(proposal)}`,

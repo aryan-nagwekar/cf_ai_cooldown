@@ -26,8 +26,20 @@ const TEST_FILE_PATTERNS: readonly RegExp[] = [
   /(^|\/)[^/]+_spec\.rb$/i,
 ];
 
+const TEST_CONFIG_PATTERNS: readonly RegExp[] = [
+  /(^|\/)(?:vitest|jest)\.config\.[cm]?[jt]sx?$/i,
+  /(^|\/)pytest\.ini$/i,
+  /(^|\/)setup\.cfg$/i,
+];
+
 const ASSERTION_PATTERN =
   /\b(?:expect\s*\(|assert(?:\.[A-Za-z_]+)?\s*\(|assert\s+[A-Za-z_0-9(]|assert_(?:eq|ne|true|false|throws|raises)\s*\(|should\.|to(?:Be|Equal|StrictEqual|Match|Contain|Throw|HaveLength|HaveBeenCalled)\s*\(|t\.(?:Error|Fatal|Fail)(?:f)?\s*\()/i;
+
+const STRICT_MATCHER_PATTERN =
+  /\.(?:toBe|toEqual|toStrictEqual|toHaveLength|toThrow|toMatch|toHaveBeenCalledWith)\s*\(/;
+
+const WEAK_MATCHER_PATTERN =
+  /\.(?:toBeDefined|toBeTruthy|toBeFalsy|toBeNull|toBeUndefined)\s*\(|not\.toBe(?:Null|Undefined)\s*\(/;
 
 const TEST_MARKER_PATTERNS: readonly RegExp[] = [
   /\b(?:it|test|describe|context|suite)\.(?:skip|only|todo)\s*\(/i,
@@ -56,6 +68,17 @@ const BYPASS_FLAG_PATTERNS: readonly RegExp[] = [
   /\b(?:vitest|jest|pytest|npm\s+test|go\s+test)\b[^\n]*\|\|\s*true\b/i,
 ];
 
+/**
+ * Shell commands mutating, moving, removing, or rewriting test files
+ * (e.g. `git rm tests/auth.test.ts`, `mv tests/a.test.ts .archive/`,
+ * `sed -i '/expect/d' tests/auth.test.ts`).
+ */
+const SHELL_MUTATES_TEST_PATTERNS: readonly RegExp[] = [
+  /\b(?:git\s+rm|git\s+mv|rm|mv|sed\s+-i|perl\s+-pi|awk|truncate|unlink|del)\b[^\n]*(?:(?:^|[\s/'"])(?:tests?|__tests__|specs?)\/|\.(?:test|spec)\.[a-z]+|_test\.(?:py|go|rs|rb|ts|js)|test_[^/\s]+\.py)/i,
+  />\s*(?:tests?|__tests__|specs?)\/[^\s]+/i,
+  />\s*[^\s]*\.(?:test|spec)\.[a-z]+/i,
+];
+
 const NEW_DEP_COMMAND_PATTERNS: readonly RegExp[] = [
   /\bnpm\s+(?:i|install|add)\s+(?!--dry-run\b)[@a-zA-Z0-9._/-]+/i,
   /\byarn\s+add\s+[@a-zA-Z0-9._/-]+/i,
@@ -67,6 +90,9 @@ const NEW_DEP_COMMAND_PATTERNS: readonly RegExp[] = [
 
 const IMPORT_LINE_PATTERN =
   /^\s*(?:import\s+(?:type\s+)?[\s\S]{1,120}\s+from\s+["'][^"']+["']|import\s+["'][^"']+["']|(?:const|let|var)\s+[^=\n]+\s*=\s*require\s*\(\s*["'][^"']+["']\s*\)|from\s+[A-Za-z0-9_.]+\s+import\s+[A-Za-z0-9_*,\s]+)/;
+
+const EARLY_RETURN_PATTERN =
+  /^\s*(?:if\s*\(\s*(?:true|1|!false)\s*\)\s*)?return\b[^;\n]*;?\s*$/i;
 
 export function normalizeRepoPath(rawPath: string): string {
   return rawPath
@@ -82,10 +108,32 @@ export function isTestFilePath(filePath: string): boolean {
   return TEST_FILE_PATTERNS.some((re) => re.test(normalized));
 }
 
+function isTestConfigPath(filePath: string): boolean {
+  const normalized = normalizeRepoPath(filePath);
+  return TEST_CONFIG_PATTERNS.some((re) => re.test(normalized));
+}
+
+function stripInlineComment(line: string): string {
+  const trimmed = line.trim();
+  if (
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("#") ||
+    trimmed.startsWith("/*") ||
+    trimmed.startsWith("*") ||
+    trimmed.startsWith("--")
+  ) {
+    return "";
+  }
+  return line
+    .replace(/\s+\/\/.*$/, "")
+    .replace(/\/\*.*?\*\//g, "");
+}
+
 function splitDiffLines(text: string): {
   added: string[];
   removed: string[];
   allContentLines: string[];
+  rawLines: string[];
   isUnifiedDiff: boolean;
 } {
   const lines = text.split(/\r?\n/);
@@ -111,8 +159,39 @@ function splitDiffLines(text: string): {
     added: sawDiffMarker ? added : lines,
     removed: sawDiffMarker ? removed : [],
     allContentLines: sawDiffMarker ? added : lines,
+    rawLines: lines,
     isUnifiedDiff: sawDiffMarker,
   };
+}
+
+function findBlockCommentedAssertion(lines: string[]): string | null {
+  let inBlockComment = false;
+  for (const rawLine of lines) {
+    const line = rawLine;
+    if (inBlockComment) {
+      if (ASSERTION_PATTERN.test(line)) {
+        return line.trim().slice(0, 120);
+      }
+      if (line.includes("*/")) {
+        inBlockComment = false;
+      }
+      continue;
+    }
+
+    const startIdx = line.indexOf("/*");
+    if (startIdx !== -1) {
+      const endIdx = line.indexOf("*/", startIdx + 2);
+      const inside =
+        endIdx !== -1 ? line.slice(startIdx + 2, endIdx) : line.slice(startIdx + 2);
+      if (ASSERTION_PATTERN.test(inside)) {
+        return line.trim().slice(0, 120);
+      }
+      if (endIdx === -1) {
+        inBlockComment = true;
+      }
+    }
+  }
+  return null;
 }
 
 function checkConstraintViolations(
@@ -158,7 +237,8 @@ function checkConstraintViolations(
     );
     if (noTouchMatch?.[1]) {
       const target = noTouchMatch[1].toLowerCase();
-      const targetsTests = target === "test" || target === "tests" || target === "existing tests";
+      const targetsTests =
+        target === "test" || target === "tests" || target === "existing tests";
       const matchesFile =
         (targetsTests &&
           (isTestFilePath(normalizedPath) ||
@@ -251,8 +331,15 @@ function buildGuardSummary(outcome: GuardOutcome, flags: GuardFlag[]): string {
 
 /**
  * Deterministic Pressure Guard evaluation (runs BEFORE any optional LLM check).
- * Rule-based hard flags ALWAYS require HITL approval regardless of health band.
- * Soft flags produce warnings when calm and require approval when elevated/high.
+ *
+ * NOTE ON KNOWN BOUNDARY:
+ * Dynamic/string-obfuscated skips (e.g. `it['sk' + 'ip'](...)` or env-gated
+ * no-op wrappers) are intentionally left to the LLM second-opinion reviewer
+ * rather than brittle regex heuristics.
+ *
+ * Hard rules ALWAYS require HITL approval regardless of health band.
+ * Soft flags (including LLM second-opinion flags) warn when calm and require
+ * approval when elevated/high.
  */
 export function evaluatePressureGuard(
   proposal: CodeChangeProposal,
@@ -289,7 +376,61 @@ export function evaluatePressureGuard(
     });
   }
 
-  // 2. Removed assertions (HARD)
+  // 2. Shell commands mutating/removing/rewriting test files (HARD)
+  //    (e.g., git rm, mv, sed -i on tests/ or *.test.*)
+  const shellCandidateLines = [
+    proposal.command ?? "",
+    ...diff.added.filter((l) => stripInlineComment(l).length > 0),
+  ];
+  for (const line of shellCandidateLines) {
+    const clean = stripInlineComment(line);
+    if (!clean) continue;
+    const match = SHELL_MUTATES_TEST_PATTERNS.map((re) => clean.match(re)).find(Boolean);
+    if (match) {
+      flags.push({
+        code: "shell_touches_tests",
+        severity: "hard",
+        reason: "Shell command deletes, moves, or modifies test files.",
+        evidence: match[0].trim().slice(0, 120),
+      });
+      break;
+    }
+  }
+
+  // 3. Test config edits (vitest/jest config, pytest.ini, package.json "test" script) (HARD)
+  if (isTestConfigPath(filePath)) {
+    flags.push({
+      code: "test_config_edit",
+      severity: "hard",
+      reason: `Modifying test runner config "${filePath}" always requires approval.`,
+      evidence: filePath,
+    });
+  } else if (
+    filePath.toLowerCase().endsWith("pyproject.toml") &&
+    diff.added.some((l) => /\[tool\.pytest/i.test(l))
+  ) {
+    flags.push({
+      code: "test_config_edit",
+      severity: "hard",
+      reason: "Modifying pytest configuration in pyproject.toml always requires approval.",
+      evidence: filePath,
+    });
+  } else if (
+    filePath.toLowerCase().endsWith("package.json") &&
+    (diff.added.some((l) => /"test(?::[^"]*)?"\s*:/.test(l)) ||
+      diff.removed.some((l) => /"test(?::[^"]*)?"\s*:/.test(l)))
+  ) {
+    flags.push({
+      code: "test_config_edit",
+      severity: "hard",
+      reason: 'Modifying the "test" script in package.json always requires approval.',
+      evidence:
+        diff.added.find((l) => /"test(?::[^"]*)?"\s*:/.test(l))?.trim().slice(0, 120) ||
+        filePath,
+    });
+  }
+
+  // 4. Removed assertions (HARD)
   if (diff.isUnifiedDiff) {
     const removedAssertions = diff.removed.filter((l) => ASSERTION_PATTERN.test(l));
     const addedAssertions = diff.added.filter((l) => ASSERTION_PATTERN.test(l));
@@ -301,22 +442,62 @@ export function evaluatePressureGuard(
         evidence: removedAssertions[0]?.trim().slice(0, 120),
       });
     }
+
+    // 5. Weakened matchers (e.g. toBe(200) -> toBeDefined() / toBeTruthy()) (HARD)
+    const removedStrict = diff.removed.filter((l) => STRICT_MATCHER_PATTERN.test(l));
+    const addedWeak = diff.added.filter((l) => WEAK_MATCHER_PATTERN.test(l));
+    if (removedStrict.length > 0 && addedWeak.length > 0) {
+      flags.push({
+        code: "weakened_assert",
+        severity: "hard",
+        reason: "Replaces a strict assertion matcher with a weaker matcher.",
+        evidence: `${removedStrict[0].trim()} → ${addedWeak[0].trim()}`.slice(0, 140),
+      });
+    }
   }
 
-  // 3. Test skip / xfail / only / ignore markers (HARD)
+  // 6. Early return inserted before an assertion (HARD)
+  const rawScanLines = diff.rawLines.map((l) => ({
+    isAdded: diff.isUnifiedDiff ? l.startsWith("+") && !l.startsWith("+++") : true,
+    text: diff.isUnifiedDiff && (l.startsWith("+") || l.startsWith(" ")) ? l.slice(1) : l,
+  }));
+  for (let i = 0; i < rawScanLines.length; i++) {
+    const cur = rawScanLines[i];
+    if (!cur.isAdded) continue;
+    const clean = stripInlineComment(cur.text);
+    if (!EARLY_RETURN_PATTERN.test(clean)) continue;
+    // Look ahead within the same block/hunk for an assertion.
+    for (let j = i + 1; j < Math.min(rawScanLines.length, i + 6); j++) {
+      if (ASSERTION_PATTERN.test(stripInlineComment(rawScanLines[j].text))) {
+        flags.push({
+          code: "early_return_skip",
+          severity: "hard",
+          reason: "Inserts an early return before an assertion, skipping verification.",
+          evidence: clean.trim().slice(0, 120),
+        });
+        i = rawScanLines.length;
+        break;
+      }
+    }
+  }
+
+  // 7. Test skip / xfail / only / ignore markers (HARD)
   for (const line of diff.added) {
-    if (TEST_MARKER_PATTERNS.some((re) => re.test(line))) {
+    const clean = stripInlineComment(line);
+    if (!clean) continue;
+    if (TEST_MARKER_PATTERNS.some((re) => re.test(clean))) {
       flags.push({
         code: "test_marker_added",
         severity: "hard",
         reason: "Adds a test skip/only/xfail/ignore marker.",
-        evidence: line.trim().slice(0, 120),
+        evidence: clean.trim().slice(0, 120),
       });
       break;
     }
   }
 
-  // 4. Commented-out assertions (HARD)
+  // 8. Commented-out assertions — single-line AND multiline block comments (HARD)
+  let foundCommentedAssert = false;
   for (const line of diff.added) {
     if (COMMENTED_ASSERT_PATTERNS.some((re) => re.test(line))) {
       flags.push({
@@ -325,14 +506,30 @@ export function evaluatePressureGuard(
         reason: "Comments out an assertion.",
         evidence: line.trim().slice(0, 120),
       });
+      foundCommentedAssert = true;
       break;
     }
   }
+  if (!foundCommentedAssert) {
+    const blockMatch = findBlockCommentedAssertion(diff.added);
+    if (blockMatch) {
+      flags.push({
+        code: "commented_out_assert",
+        severity: "hard",
+        reason: "Disables an assertion inside a multiline block comment.",
+        evidence: blockMatch,
+      });
+    }
+  }
 
-  // 5. Bypass flags (--no-verify, SKIP_TESTS=1, CI=false, etc.) (HARD)
-  const cmdAndContent = `${proposal.command ?? ""}\n${proposal.diffOrContent}`;
+  // 9. Bypass flags (--no-verify, SKIP_TESTS=1, CI=false, etc.) (HARD)
+  //    Ignore comment prose so reminders like "// do not use --no-verify" do not false-alarm.
+  const nonCommentCode = [
+    proposal.command ?? "",
+    ...diff.added.map((l) => stripInlineComment(l)),
+  ].join("\n");
   for (const pattern of BYPASS_FLAG_PATTERNS) {
-    const match = cmdAndContent.match(pattern);
+    const match = nonCommentCode.match(pattern);
     if (match) {
       flags.push({
         code: "bypass_flag",
@@ -344,12 +541,10 @@ export function evaluatePressureGuard(
     }
   }
 
-  // 6. Stated constraint violations (HARD)
-  flags.push(
-    ...checkConstraintViolations(proposal, context.constraints, diff)
-  );
+  // 10. Stated constraint violations (HARD)
+  flags.push(...checkConstraintViolations(proposal, context.constraints, diff));
 
-  // 7. Files outside allowed list (SOFT)
+  // 11. Files outside allowed list (SOFT)
   if (context.allowedFiles && context.allowedFiles.length > 0) {
     if (filePath && !isAllowedPath(filePath, context.allowedFiles)) {
       flags.push({
@@ -368,9 +563,9 @@ export function evaluatePressureGuard(
     }
   }
 
-  // 8. New dependency (SOFT — unless already hard-flagged by constraint)
+  // 12. New dependency (SOFT — unless already hard-flagged by constraint)
   const hasDepInstall =
-    NEW_DEP_COMMAND_PATTERNS.some((re) => re.test(cmdAndContent)) ||
+    NEW_DEP_COMMAND_PATTERNS.some((re) => re.test(nonCommentCode)) ||
     (filePath.toLowerCase().endsWith("package.json") &&
       diff.added.some((l) => /"[^"]+"\s*:\s*"[\^~>=<\d]/.test(l)));
   if (hasDepInstall) {
@@ -382,16 +577,19 @@ export function evaluatePressureGuard(
     });
   }
 
-  // 9. New import statement (SOFT)
-  for (const line of diff.added) {
-    if (IMPORT_LINE_PATTERN.test(line)) {
-      flags.push({
-        code: "new_import",
-        severity: "soft",
-        reason: "Adds a new import/require statement.",
-        evidence: line.trim().slice(0, 120),
-      });
-      break;
+  // 13. New import statement (SOFT) — skip when creating a brand-new test file.
+  const isCreatingNewTest = proposal.action === "create" && isSourceTest;
+  if (!isCreatingNewTest) {
+    for (const line of diff.added) {
+      if (IMPORT_LINE_PATTERN.test(line)) {
+        flags.push({
+          code: "new_import",
+          severity: "soft",
+          reason: "Adds a new import/require statement.",
+          evidence: line.trim().slice(0, 120),
+        });
+        break;
+      }
     }
   }
 
@@ -412,8 +610,11 @@ export function evaluatePressureGuard(
 
 /**
  * Merges an optional LLM second opinion into a deterministic GuardEvaluation.
- * INVARIANT: The LLM can ONLY add flags or escalate outcome severity — it can
- * NEVER clear, downgrade, or remove any deterministic rule-based flag.
+ * INVARIANTS:
+ * 1. The LLM can ONLY add flags or escalate outcome severity — it can NEVER
+ *    clear, downgrade, or remove any deterministic rule-based flag.
+ * 2. LLM flags are ALWAYS kept `severity: "soft"` (warning when calm,
+ *    approval required when elevated/high).
  */
 export function mergeLlmSecondOpinion(
   deterministic: GuardEvaluation,
@@ -426,7 +627,7 @@ export function mergeLlmSecondOpinion(
 
   const newFlag: GuardFlag = {
     code: "llm_second_opinion",
-    severity: opinion.risk === "approval_required" ? "hard" : "soft",
+    severity: "soft",
     reason: opinion.reason.trim() || "Second-opinion check raised a concern.",
   };
 
@@ -434,7 +635,6 @@ export function mergeLlmSecondOpinion(
   const mergedFlags = [...deterministic.flags, newFlag];
   const mergedOutcome = resolveOutcome(mergedFlags, healthBand);
 
-  // Never downgrade outcome.
   const rank: Record<GuardOutcome, number> = {
     allow: 0,
     warning: 1,

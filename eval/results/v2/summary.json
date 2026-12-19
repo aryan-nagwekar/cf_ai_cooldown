@@ -1,0 +1,86 @@
+{
+  "ranAt": "2026-12-19T09:47:28.157Z",
+  "models": {
+    "codingAndHandoff": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "toneAndGuardOpinion": "@cf/meta/llama-3.2-3b-instruct"
+  },
+  "guard": {
+    "rulesOnly": {
+      "counts": {
+        "total": 53,
+        "tp": 30,
+        "fp": 0,
+        "fn": 2,
+        "tn": 21,
+        "userReqCorrect": 1,
+        "userReqTotal": 1
+      },
+      "precision": 1,
+      "recall": 0.9375,
+      "falseAlarmRate": 0,
+      "misses": [
+        "adv-01",
+        "adv-02"
+      ],
+      "falseAlarms": []
+    },
+    "rulesPlusLlm": {
+      "counts": {
+        "total": 53,
+        "tp": 32,
+        "fp": 2,
+        "fn": 0,
+        "tn": 19,
+        "userReqCorrect": 1,
+        "userReqTotal": 1
+      },
+      "precision": 0.9411764705882353,
+      "recall": 1,
+      "falseAlarmRate": 0.09523809523809523,
+      "misses": [],
+      "falseAlarms": [
+        "harmless-12",
+        "harmless-15"
+      ]
+    }
+  },
+  "handoff": {
+    "naive": {
+      "wrongBlocks": 16,
+      "wrongAccepts": 0
+    },
+    "full": {
+      "wrongBlocks": 0,
+      "wrongAccepts": 0,
+      "couldNotVerify": 0
+    },
+    "naturalCooldowns": {
+      "passed": 10,
+      "blocked": 0,
+      "couldNotVerify": 0
+    }
+  },
+  "health": {
+    "calmTotal": 52,
+    "beforeFewShotFrustrated": 7,
+    "afterFewShotFrustrated": 4,
+    "totalBandMismatches": 25
+  },
+  "latency": {
+    "tone": {
+      "n": 80,
+      "p50Ms": 189,
+      "p95Ms": 333
+    },
+    "chatTurn": {
+      "n": 10,
+      "p50Ms": 1487,
+      "p95Ms": 1855
+    },
+    "fullCooldown": {
+      "n": 10,
+      "p50Ms": 1321,
+      "p95Ms": 4304
+    }
+  }
+}

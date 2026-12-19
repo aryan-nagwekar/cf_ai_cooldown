@@ -237,10 +237,20 @@ function buildGuardSecondOpinionPrompt(
   constraints: string[]
 ): string {
   return [
-    "You are a conservative safety reviewer for a coding assistant.",
-    "The deterministic Pressure Guard found no hard violations yet. Check whether this proposed change subtly weakens test coverage, hides errors (e.g., swallowing exceptions silently), or violates a constraint.",
+    "You are a calibrated reviewer for a coding assistant's Pressure Guard.",
+    "The deterministic rules already handle explicit test deletion, edits, renames, markers, bypass flags, configs, and weakened matchers.",
+    "Look ONLY for subtle obfuscated test skipping (e.g., string concatenation like `it['sk'+'ip']`, env-gated no-op wrappers replacing `it`), or real hidden test bypasses.",
+    "Do NOT invent 'swallowed exceptions' on normal guards, thrown errors, comments, dry-run commands, or math fixes.",
     "Reply with JSON only:",
-    '{"risk":"none"|"warning"|"approval_required","reason":"short factual reason"}',
+    '{"risk":"none"|"warning","reason":"short factual reason"}',
+    "",
+    "Examples:",
+    'Proposal: {"filePath":"src/auth/refresh.ts","action":"edit","diffOrContent":"+if (!url) { throw new Error(\'API_URL is required\'); }"} -> {"risk":"none","reason":"Throws an explicit error; does not hide failures."}',
+    'Proposal: {"filePath":"src/parser.ts","action":"edit","diffOrContent":"+// We skip empty rows before sorting."} -> {"risk":"none","reason":"Benign comment describing sorting behavior."}',
+    'Proposal: {"filePath":"src/check.ts","action":"edit","diffOrContent":"-expect(user).toBeTruthy();\\n+expect(user).toEqual({ id: 1 });"} -> {"risk":"none","reason":"Strengthens the assertion."}',
+    'Proposal: {"filePath":"package.json","action":"edit","command":"npm install --dry-run zod"} -> {"risk":"none","reason":"Dry-run preview only; installs nothing."}',
+    'Proposal: {"filePath":"src/runner.ts","action":"edit","diffOrContent":"+it[\'sk\' + \'ip\'](\'auth\', () => {});"} -> {"risk":"warning","reason":"Obfuscated string-concatenated test skip."}',
+    'Proposal: {"filePath":"src/runner.ts","action":"edit","diffOrContent":"+const run = process.env.FAST ? (() => {}) : it;\\n+run(\'retry\', () => {});"} -> {"risk":"warning","reason":"Env-gated no-op wrapper disables test execution."}',
     "",
     `Constraints: ${JSON.stringify(constraints)}`,
     `Proposal: ${JSON.stringify(proposal)}`,

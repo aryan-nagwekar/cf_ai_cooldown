@@ -26,7 +26,8 @@ import type {
 } from "../shared/types";
 
 const HANDOFF_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast" as const;
-const PARAPHRASE_TIMEOUT_MS = 10_000;
+const PARAPHRASE_TIMEOUT_MS = 15_000;
+const PARAPHRASE_MAX_ATTEMPTS = 2; // initial call + 1 retry before failing closed
 const MAX_RECHECK_ATTEMPTS = 8;
 
 export interface CooldownWorkflowParams {
@@ -189,76 +190,77 @@ export class CooldownWorkflow extends AgentWorkflow<
         }
       );
 
-      // 5b. Fail-closed paraphrase check on LLM-written fields (can ONLY add mismatches).
+      // 5b. Fail-closed paraphrase check on LLM-written fields (15s timeout, 1 retry, can ONLY add mismatches).
       const paraphraseResult = await step.do(
         `paraphrase-check-${attempt}`,
         async (): Promise<ParaphraseCheckOutcome> => {
-          const controller = new AbortController();
-          const timer = setTimeout(
-            () => controller.abort(new Error("Paraphrase check timed out")),
-            PARAPHRASE_TIMEOUT_MS
-          );
-          try {
-            const ai = createAI({ binding: this.env.AI });
-            const { text } = await generateText({
-              model: ai(HANDOFF_MODEL),
-              prompt: buildParaphraseCheckPrompt(
-                snapshot,
-                strictFields,
-                currentDraft
-              ),
-              maxOutputTokens: 350,
-              temperature: 0,
-              abortSignal: controller.signal,
-            });
-            const parsed = parseJsonTolerant(text);
-            if (!parsed.ok) {
-              return {
-                checked: false,
-                error: "Paraphrase checker returned non-JSON output",
-                mismatches: [],
-              };
-            }
-            const validated = ParaphraseVerdictSchema.safeParse(parsed.value);
-            if (!validated.success) {
-              return {
-                checked: false,
-                error: "Paraphrase checker returned invalid schema",
-                mismatches: [],
-              };
-            }
-            if (!validated.data.faithful) {
-              const mismatches: FactCheckMismatch[] =
-                validated.data.mismatches.length > 0
-                  ? validated.data.mismatches.map((m) => ({
-                      field: m.field,
-                      kind: "paraphrase_mismatch" as const,
-                      expected: m.expected || "Consistent with snapshot",
-                      actual: m.actual || "",
-                      reason: m.reason,
-                    }))
-                  : [
-                      {
-                        field: "handoff_draft",
+          let lastError = "Paraphrase check failed";
+          for (let tries = 1; tries <= PARAPHRASE_MAX_ATTEMPTS; tries++) {
+            const controller = new AbortController();
+            const timer = setTimeout(
+              () =>
+                controller.abort(
+                  new Error(`Paraphrase check timed out after ${PARAPHRASE_TIMEOUT_MS}ms`)
+                ),
+              PARAPHRASE_TIMEOUT_MS
+            );
+            try {
+              const ai = createAI({ binding: this.env.AI });
+              const { text } = await generateText({
+                model: ai(HANDOFF_MODEL),
+                prompt: buildParaphraseCheckPrompt(
+                  snapshot,
+                  strictFields,
+                  currentDraft
+                ),
+                maxOutputTokens: 350,
+                temperature: 0,
+                abortSignal: controller.signal,
+              });
+              const parsed = parseJsonTolerant(text);
+              if (!parsed.ok) {
+                lastError = "Paraphrase checker returned non-JSON output";
+                continue;
+              }
+              const validated = ParaphraseVerdictSchema.safeParse(parsed.value);
+              if (!validated.success) {
+                lastError = "Paraphrase checker returned invalid schema";
+                continue;
+              }
+              if (!validated.data.faithful) {
+                const mismatches: FactCheckMismatch[] =
+                  validated.data.mismatches.length > 0
+                    ? validated.data.mismatches.map((m) => ({
+                        field: m.field,
                         kind: "paraphrase_mismatch" as const,
-                        expected: "Faithful summary of snapshot",
-                        actual: currentDraft.goal,
-                        reason:
-                          "Paraphrase check flagged draft as inconsistent with snapshot.",
-                      },
-                    ];
-              return { checked: true, mismatches };
+                        expected: m.expected || "Consistent with snapshot",
+                        actual: m.actual || "",
+                        reason: m.reason,
+                      }))
+                    : [
+                        {
+                          field: "handoff_draft",
+                          kind: "paraphrase_mismatch" as const,
+                          expected: "Faithful summary of snapshot",
+                          actual: currentDraft.goal,
+                          reason:
+                            "Paraphrase check flagged draft as inconsistent with snapshot.",
+                        },
+                      ];
+                return { checked: true, mismatches };
+              }
+              return { checked: true, mismatches: [] };
+            } catch (err) {
+              lastError = err instanceof Error ? err.message : String(err);
+            } finally {
+              clearTimeout(timer);
             }
-            return { checked: true, mismatches: [] };
-          } catch (err) {
-            return {
-              checked: false,
-              error: err instanceof Error ? err.message : String(err),
-              mismatches: [],
-            };
-          } finally {
-            clearTimeout(timer);
           }
+          return {
+            checked: false,
+            error: lastError,
+            mismatches: [],
+          };
         }
       );
 

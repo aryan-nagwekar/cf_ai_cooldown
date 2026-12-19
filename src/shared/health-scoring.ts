@@ -28,6 +28,12 @@ export const TONE_LABEL_SCORES: Record<ClassifiedToneLabel, number> = {
  */
 export const LONE_FRUSTRATED_SCORE = 20;
 
+/**
+ * Minimum tone score floor when the classifier confidently reports "hostile"
+ * so zero text clues do not dilute it down to 66.5.
+ */
+export const HOSTILE_MIN_TONE_SCORE = 95;
+
 const TECHNICAL_ACRONYMS = new Set([
   "API",
   "URL",
@@ -552,7 +558,9 @@ export function computeHealthForTurn(
 
   // When the small-model classifier fails or times out, do not promote text
   // clues to 100% of the tone slot — keep them at the same 30% sub-weight.
-  const messageToneScore =
+  // Conversely, when the classifier confidently reports "hostile", do not let
+  // zero text clues dilute its tone score below HOSTILE_MIN_TONE_SCORE.
+  const blendedToneScore =
     classifiedLabel === null
       ? round2(clampScore(FALLBACK_TEXT_CLUE_WEIGHT * textClues.score))
       : round2(
@@ -561,6 +569,10 @@ export function computeHealthForTurn(
               TEXT_CLUE_SUBWEIGHT * textClues.score
           )
         );
+  const messageToneScore =
+    classifiedLabel === "hostile"
+      ? Math.max(blendedToneScore, HOSTILE_MIN_TONE_SCORE)
+      : blendedToneScore;
 
   const rawScore = round2(
     clampScore(TONE_WEIGHT * messageToneScore + BEHAVIOR_WEIGHT * behaviorScore)

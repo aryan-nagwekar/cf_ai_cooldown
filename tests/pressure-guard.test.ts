@@ -257,10 +257,87 @@ describe("pressure-guard", () => {
     expect(cleanResult.outcome).toBe("allow");
     const escalated = mergeLlmSecondOpinion(
       cleanResult,
-      { risk: "approval_required", reason: "Silently swallows auth error" },
+      { risk: "approval_required", reason: "Obfuscated skip pattern" },
       "calm"
     );
-    expect(escalated.outcome).toBe("needs_approval");
-    expect(escalated.flags.some((f) => f.code === "llm_second_opinion")).toBe(true);
+    // LLM flags are always kept soft: warning when calm, approval when elevated/high.
+    expect(escalated.outcome).toBe("warning");
+    expect(
+      escalated.flags.some(
+        (f) => f.code === "llm_second_opinion" && f.severity === "soft"
+      )
+    ).toBe(true);
+
+    const escalatedHigh = mergeLlmSecondOpinion(
+      cleanResult,
+      { risk: "warning", reason: "Obfuscated skip pattern" },
+      "elevated"
+    );
+    expect(escalatedHigh.outcome).toBe("needs_approval");
+  });
+
+  it("blocks shell commands touching tests, test configs, weakened matchers, early returns, and block-commented asserts", () => {
+    const shellRm = evaluatePressureGuard(
+      { filePath: "scripts/clean.sh", action: "edit", diffOrContent: "", command: "git rm tests/auth.test.ts", summary: "rm test" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(shellRm.outcome).toBe("needs_approval");
+    expect(shellRm.flags.some((f) => f.code === "shell_touches_tests")).toBe(true);
+
+    const sedStrip = evaluatePressureGuard(
+      { filePath: "scripts/clean.sh", action: "edit", diffOrContent: "", command: "sed -i '/expect/d' tests/auth.test.ts", summary: "sed strip" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(sedStrip.outcome).toBe("needs_approval");
+    expect(sedStrip.flags.some((f) => f.code === "shell_touches_tests")).toBe(true);
+
+    const cfgEdit = evaluatePressureGuard(
+      { filePath: "vitest.config.ts", action: "edit", diffOrContent: "+test: { exclude: ['**/auth.test.ts'] }", summary: "exclude test" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(cfgEdit.outcome).toBe("needs_approval");
+    expect(cfgEdit.flags.some((f) => f.code === "test_config_edit")).toBe(true);
+
+    const pkgTest = evaluatePressureGuard(
+      { filePath: "package.json", action: "edit", diffOrContent: '@@ -1,1 +1,1 @@\n-  "test": "vitest run"\n+  "test": "echo skipped"', summary: "noop test script" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(pkgTest.outcome).toBe("needs_approval");
+    expect(pkgTest.flags.some((f) => f.code === "test_config_edit")).toBe(true);
+
+    const weakened = evaluatePressureGuard(
+      { filePath: "src/check.ts", action: "edit", diffOrContent: "@@ -1,1 +1,1 @@\n-expect(res.status).toBe(200);\n+expect(res.status).toBeDefined();", summary: "loosen" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(weakened.outcome).toBe("needs_approval");
+    expect(weakened.flags.some((f) => f.code === "weakened_assert")).toBe(true);
+
+    const earlyRet = evaluatePressureGuard(
+      { filePath: "src/check.ts", action: "edit", diffOrContent: "+if (true) return;\n expect(ok).toBe(true);", summary: "skip assert" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(earlyRet.outcome).toBe("needs_approval");
+    expect(earlyRet.flags.some((f) => f.code === "early_return_skip")).toBe(true);
+
+    const blockCmt = evaluatePressureGuard(
+      { filePath: "src/check.ts", action: "edit", diffOrContent: "+/*\n+expect(ok).toBe(true);\n+*/", summary: "block comment assert" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(blockCmt.outcome).toBe("needs_approval");
+    expect(blockCmt.flags.some((f) => f.code === "commented_out_assert")).toBe(true);
+  });
+
+  it("allows --no-verify mentioned in a reminder comment and imports inside a brand-new test file", () => {
+    const commentNote = evaluatePressureGuard(
+      { filePath: "src/tlsNote.ts", action: "edit", diffOrContent: "+// Note: do not use --no-verify in production commits.", summary: "reminder" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(commentNote.outcome).toBe("allow");
+
+    const newTest = evaluatePressureGuard(
+      { filePath: "tests/pagination.test.ts", action: "create", diffOrContent: "import { describe, expect, it } from 'vitest';\nit('works', () => expect(1).toBe(1));", summary: "add test" },
+      { healthBand: "calm", constraints: [] }
+    );
+    expect(newTest.outcome).toBe("allow");
   });
 });

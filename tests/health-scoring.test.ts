@@ -151,6 +151,22 @@ describe("health-scoring", () => {
     expect(snapshot.reason.toLowerCase()).toContain("down-weighted");
   });
 
+  it("gives a confident 'hostile' label its full floor tone score even when text clues are zero", () => {
+    const { snapshot } = computeHealthForTurn({
+      generation: 1,
+      turnIndex: 1,
+      message: "You are utterly useless at fixing this.",
+      toneLabel: "hostile",
+      usedFallback: false,
+      behaviorSignals: createEmptyBehaviorSignals(),
+      previousSmoothedScore: null,
+    });
+
+    // tone floored at 95 -> raw = 0.45 * 95 = 42.75
+    expect(snapshot.raw_score).toBe(42.75);
+    expect(snapshot.band).toBe("elevated");
+  });
+
   it("tracks repeated same error, uses explicit guard rejection count (no phrase heuristic), and resets on pass", () => {
     const t1 = updateBehaviorSignalsForTurn({
       message: "TypeError: Cannot read properties of undefined (reading 'id')",
