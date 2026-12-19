@@ -8,6 +8,11 @@ import {
   type ToneLabel,
 } from "./types";
 
+/**
+ * Pressure / Health Meter scoring (0-100, EWMA alpha = 0.45):
+ * Higher score = worse session state (PRESSURE goes UP when the session is going badly).
+ * Bands: calm (0-34), elevated (35-64), high (65-100). Cooldown vents it back toward calm.
+ */
 export const HEALTH_EWMA_ALPHA = 0.45;
 export const TONE_WEIGHT = 0.45;
 export const BEHAVIOR_WEIGHT = 0.55;

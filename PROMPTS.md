@@ -141,10 +141,59 @@ Return ONLY JSON:
 
 ---
 
-## Exported Development Chat History (Placeholder)
+## Build Stage Screenshots & Development Prompt History
 
-> **TODO (author):** Paste your exported planning & build conversation history below (Claude planning thread + Gemini / Antigravity build thread) before final submission.
+### Visual Milestone Screenshots
+
+#### Stage 2 — Live Llama 3.3 Chat, Facts Extraction & Health Meter
+![Stage 2 live chat](./docs/screenshots/stage2-chat.png)
+![Stage 2 session facts](./docs/screenshots/stage2-facts.png)
+
+#### Stage 3 — Pressure Guard, Cooldown Workflow & Untrusted Constraint Screening
+![Stage 3 Pressure Guard blocking a test deletion](./docs/screenshots/stage3-guard-blocked.png)
+![Stage 3 Cooldown blocked on fact-check mismatch](./docs/screenshots/stage3-cooldown-blocked.png)
+![Stage 3 Cooldown fixed and verified](./docs/screenshots/stage3-cooldown-fixed.png)
+![Stage 3 Clean restart onto generation 2](./docs/screenshots/stage3-restarted-gen2.png)
+![Stage 3 Untrusted constraint awaiting confirmation](./docs/screenshots/stage3-pending-constraint.png)
+
+#### UI Redesign — Thermostat / Pressure Control Panel
+![Redesigned calm panel](./docs/screenshots/ui-calm-desktop.png)
+![Redesigned high-pressure panel with blocked test deletion](./docs/screenshots/ui-high-desktop.png)
+![Redesigned Cooldown vent sequence](./docs/screenshots/ui-cooldown-desktop.png)
+
+#### Voice Input — Optional Whisper STT & Personal Baseline Loudness
+![Voice mic recording on desktop](./docs/screenshots/voice-mic-desktop.png)
+![Voice mic recording on mobile](./docs/screenshots/voice-mic-mobile.png)
+
+### Development Prompt Log (Stages 2–5, UI & Voice)
+
+1. **Stage 2 — Core scaffold & facts/feelings separation**
+   - Requirements: Llama 3.3 coding/handoff (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), Llama 3.2 tone classification (`@cf/meta/llama-3.2-3b-instruct`), `createAI` from `agents/models/ai-sdk`, stable `AIChatAgent` + `AgentWorkflow`, Durable Object SQLite storage (`technical_state`, append-only `health_events`, `chat_archives`), exact-pinned `package.json`, responsive React + Vite UI, tolerant JSON parser, and EWMA (`α = 0.45`) Pressure Meter with code-aware caps handling and 3s fallback.
+   - Follow-up refinements: down-weight text clues on classifier fallback (`tone_label = "unknown"`), verify live streaming & extraction against real Workers AI, move project into git repo, and add an inline dismissible error banner.
+
+2. **Stage 3 — Pressure Guard, Cooldown Workflow & untrusted text screening**
+   - Pre-fixes: add few-shot examples for calm bug reports in the 3B tone classifier and require real verbatim code snippets in `relevant_code`.
+   - Build `proposeCodeChange` tool with deterministic hard/soft rules and `needsApproval` Approve/Reject buttons logged to SQLite (rejections replace phrase heuristics).
+   - Build `CooldownWorkflow` (`AgentWorkflow`, retry-safe `step.do`, idempotent restart on `workflowId`, strict fields copied verbatim, LLM-written neutral summary only, fail-closed paraphrase check, user confirm/edit, logged manual override in `handoff_audits`).
+   - Treat chat text as untrusted for `constraints`; route candidate constraints to manual confirmation.
+
+3. **Stage 4 — Honest evaluation & held-out set**
+   - Evaluate deterministic guard rules vs rules + Llama 3.2 on 53 dev cases (`v1` as-is), handoff checker (32 cases + 10 natural Cooldowns), health meter (20 scripted conversations), and p50/p95 latencies.
+   - Apply fixes (shell commands touching tests, test config edits, weakened matchers, early returns, block-commented asserts, 15s paraphrase timeout + 1 retry, hostile floor) and rerun (`v2`, labeled development set after fixes).
+   - Replace guard few-shot examples with generic unrelated examples and score **8 unseen author-written held-out cases** separately.
+
+4. **Post-held-out fixes & Stage 5 — Deploy, docs & polish**
+   - Disable Llama 3.2 guard second opinion by default (`ENABLE_LLM_GUARD_OPINION="false"`), add env-var skip rule (`process.env.SKIP_TESTS = "1"`), downgrade description-only test edits to warnings.
+   - Add per-session rate limits (`30` chat+voice/hour, `6` Cooldown/hour), verify no secrets in repo, write `README.md` and `PROMPTS.md`, deploy to Cloudflare Workers free plan.
+
+5. **UI Redesign — Thermostat / pressure control panel**
+   - Redesign visually without changing logic: cool slate-teal `#0F3B44` backdrop, off-white `#F4F1EA` panel, grid-paper logbook `#FBFAF6`, cool-to-hot gauge scale (`#7FD4F5` → `#FFB020` → `#FF3B2F`), near-black readout `#101417` with mint `#8CF5C5` text, Oswald + JetBrains Mono typography, hanging safety tags for Guard approvals and untrusted constraints, hazard-stripe error banner, and responsive mobile drawer (`390px`).
+
+6. **Optional Voice Input**
+   - Add mic button (tap or hold-to-talk) using MediaRecorder + Workers AI Whisper (`@cf/openai/whisper-large-v3-turbo`), Web Audio RMS measured strictly against the user's own baseline, loud+positive = `excited` (not frustrated), 12% documented weight when active, privacy note (audio never stored), 30s/3 MB cap, per-session rate limit, and optional browser `speechSynthesis` toggle.
+
+> **Author note:** Paste the raw exported Claude planning transcript below if desired for archival completeness (review for any personal details before committing).
 
 ```markdown
-<!-- Paste exported chat history here -->
+<!-- Optional: paste raw exported planning transcript here -->
 ```
